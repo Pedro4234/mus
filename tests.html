@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tests del motor</title>
+<style>
+  body { font: 14px/1.5 -apple-system, sans-serif; background: #111; color: #eee; padding: 16px; }
+  .ok { color: #30d158; } .ko { color: #ff453a; font-weight: 700; }
+  h1 { font-size: 18px; }
+</style>
+</head>
+<body>
+<h1>Tests del motor de mus</h1>
+<div id="out"></div>
+<script src="analysis.js"></script>
+<script>
+{
+  const out = document.getElementById('out');
+  const res = [];
+  const t = (name, cond, extra = '') => res.push({ name, ok: !!cond, extra });
+  const M = MusAnalysis;
+  const R = M.makeRanker(8);
+  const H = (s) => s.split(' ');
+  const win = (fn, hands, mano = 0) => M.bestSeat(hands.map((h) => R[fn](H(h))), mano);
+
+  // Baraja
+  t('Baraja de 8 reyes tiene 40 cartas y 8 reyes', M.deckFor(8).length === 40 && M.deckFor(8).filter((c) => c === 'R').length === 8);
+  t('Baraja de 4 reyes tiene 40 cartas', M.deckFor(4).length === 40);
+  t('Con 8 reyes el 3 es rey y el 2 es as', M.norm('3', 8) === 'R' && M.norm('2', 8) === 'A' && M.norm('3', 4) === '3');
+
+  // Grande
+  t('Grande: RRRA gana a RRCC', win('grande', ['R R R A', 'R R C C', 'A A A A', 'A A A A']) === 0);
+  t('Grande: RRC7 gana a RRC6', win('grande', ['R R C 6', 'R R C 7', 'A A A A', 'A A A A']) === 1);
+  t('Grande: empate → gana el más cercano a la mano', win('grande', ['R R C 7', 'R R C 7', 'A A A A', 'A A A A'], 1) === 1);
+  t('Grande: empate con mano en 3 → gana asiento 0 antes que 1', win('grande', ['R R C 7', 'R R C 7', 'A A A A', 'A A A A'], 3) === 0);
+
+  // Chica
+  t('Chica: AA45 gana a A456', win('chica', ['A 4 5 6', 'A A 4 5', 'R R R R', 'R R R R']) === 1);
+  t('Chica: AAAR gana a AA44 (se mira de la más baja a la más alta)', win('chica', ['A A A R', 'A A 4 4', 'R R R R', 'R R R R']) === 0);
+
+  // Pares
+  t('Pares: pareja vale 1, medias 2, duples 3', R.paresPts(H('R R 4 5')) === 1 && R.paresPts(H('R R R 5')) === 2 && R.paresPts(H('R R 4 4')) === 3 && R.paresPts(H('7 7 7 7')) === 3);
+  t('Pares: sin pares → null', R.pares(H('R C S 7')) === null);
+  t('Pares: duples ganan a medias', win('pares', ['A A A 4', '4 4 5 5', 'R C S 7', 'R C S 7']) === 1);
+  t('Pares: medias ganan a pareja de reyes', win('pares', ['R R 4 5', 'A A A 4', 'R C S 7', 'R C S 7']) === 1);
+  t('Pares: pareja de reyes gana a pareja de caballos', win('pares', ['C C 4 5', 'R R 4 5', 'R C S 7', 'R C S 7']) === 1);
+  t('Pares: duples RRAA ganan a CCSS', win('pares', ['C C S S', 'R R A A', 'R C S 7', 'R C S 7']) === 1);
+  t('Pares: nadie tiene → -1', win('pares', ['R C S 7', 'R C S 7', 'R C S 7', 'R C S 6']) === -1);
+
+  // Juego
+  t('Juego: 31 vale 3, 32 vale 2', R.juegoPts(H('R C S A')) === 3 && R.juegoPts(H('R C 6 6')) === 2);
+  t('Juego: 31 gana a 32', win('juego', ['R C 6 6', 'R C S A', 'A A A A', 'A A A A']) === 1);
+  t('Juego: 32 gana a 40', win('juego', ['R R R R', 'R C 6 6', 'A A A A', 'A A A A']) === 1);
+  t('Juego: 40 gana a 37', win('juego', ['R R R 7', 'R R R R', 'A A A A', 'A A A A']) === 1);
+  t('Juego: 34 gana a 33', win('juego', ['R R 7 6', 'R R 7 7', 'A A A A', 'A A A A']) === 1);
+  t('Juego: 30 no es juego', R.juego(H('R R 5 5')) === null);
+  t('Punto: 30 gana a 29', win('punto', ['R R 5 4', 'R R 5 5', 'A A A A', 'A A A A']) === 1);
+
+  // Simulación
+  const s1 = M.simulate(H('R R R R'), { reyes: 8, mano: 0, n: 3000 });
+  t('Sim: 4 reyes siendo mano gana la grande ~100%', s1.grande > 0.99, (s1.grande * 100).toFixed(1) + '%');
+  t('Sim: 4 reyes tiene pares y juego', s1.hand.pares && s1.hand.juego);
+  const s2 = M.simulate(H('A A A A'), { reyes: 8, mano: 0, n: 3000 });
+  t('Sim: 4 ases siendo mano gana la chica ~100%', s2.chica > 0.99, (s2.chica * 100).toFixed(1) + '%');
+  t('Sim: con 4 ases la grande depende solo del compañero (~1/3)', s2.grande > 0.25 && s2.grande < 0.42, (s2.grande * 100).toFixed(1) + '%');
+  const s3 = M.simulate(H('R C S A'), { reyes: 8, mano: 0, n: 3000 });
+  t('Sim: 31 siendo mano gana el juego si las dos parejas tienen', s3.juego.winBoth > 0.99, (s3.juego.winBoth * 100).toFixed(1) + '%');
+  const s4 = M.simulate(H('7 6 5 4'), { reyes: 8, mano: 2, n: 3000 });
+  t('Sim: mano mediocre da probabilidades intermedias', s4.grande > 0.05 && s4.grande < 0.6 && s4.chica > 0.05 && s4.chica < 0.6, `G ${(s4.grande * 100).toFixed(0)}% C ${(s4.chica * 100).toFixed(0)}%`);
+  const s5 = M.simulate(H('R R 5 4'), { reyes: 8, mano: 0, punto: true, n: 2000 });
+  t('Sim: al punto condiciona (nadie tiene juego)', s5.conditioned && s5.juego.any === 0 && s5.punto.prob === 1);
+  const s6a = M.simulate(H('R C 7 6'), { reyes: 8, mano: 0, n: 3000 }), s6b = M.simulate(H('R C 7 6'), { reyes: 8, mano: 1, n: 3000 });
+  t('Sim: ser mano ayuda en grande', s6a.grande > s6b.grande, `${(s6a.grande * 100).toFixed(1)}% vs ${(s6b.grande * 100).toFixed(1)}%`);
+  t('Sim: resultado estable (misma semilla)', M.simulate(H('R C 7 6'), { reyes: 8, mano: 0, n: 3000 }).grande === s6a.grande);
+
+  // Evaluación
+  const hand = (lances) => ({ lances: Object.assign({
+    grande: { bet: 'paso', amount: 0 }, chica: { bet: 'paso', amount: 0 }, pares: { bet: 'paso', amount: 0 }, juego: { bet: 'paso', amount: 0, punto: false } }, lances) });
+  const ev1 = M.evaluateHand(hand({}), s1);
+  t('Eval: pasar la grande con 4 reyes es mala', ev1.find((e) => e.lance === 'grande')?.verdict === 'mala');
+  const ev2 = M.evaluateHand(hand({ grande: { bet: 'querido', amount: 5, winner: 1 } }), s2);
+  t('Eval: jugar a 5 en grande con 4 ases es mala', ev2.find((e) => e.lance === 'grande')?.verdict === 'mala');
+  const ev3 = M.evaluateHand(hand({ chica: { bet: 'noquiero', amount: 1, bettor: 1 } }), s2);
+  t('Eval: no querer la chica con 4 ases es mala', ev3.find((e) => e.lance === 'chica')?.verdict === 'mala');
+  const ev4 = M.evaluateHand(hand({ grande: { bet: 'ordago', winner: 0 } }), s1);
+  t('Eval: órdago a grande con 4 reyes es buena y corta los lances siguientes', ev4.length === 1 && ev4[0].verdict === 'buena');
+
+  // Rendimiento
+  const t0 = performance.now(); M.simulate(H('R C 5 4'), { reyes: 8, mano: 1, n: 4000 }); const ms = performance.now() - t0;
+  t('Rendimiento: 4000 simulaciones en < 300 ms', ms < 300, ms.toFixed(0) + ' ms');
+
+  const ko = res.filter((r) => !r.ok).length;
+  out.innerHTML = `<p class="${ko ? 'ko' : 'ok'}">${res.length - ko}/${res.length} OK</p>` +
+    res.map((r) => `<div class="${r.ok ? 'ok' : 'ko'}">${r.ok ? '✓' : '✗'} ${r.name}${r.extra ? ' — ' + r.extra : ''}</div>`).join('');
+  window.__testResult = { total: res.length, failed: res.filter((r) => !r.ok).map((r) => r.name + ' ' + r.extra) };
+}
+</script>
+</body>
+</html>

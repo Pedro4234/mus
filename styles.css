@@ -228,3 +228,33 @@ details.rules[open] > summary .muted { transform: rotate(90deg); }
 .count-hint b { color: var(--green); }
 .mini.ph { background: transparent; border: 1.5px dashed var(--card-3); }
 button.mini { cursor: pointer; }
+
+/* ---- Análisis ---- */
+.vd { display: inline-block; width: 10px; height: 10px; border-radius: 50%; vertical-align: middle; margin-right: 6px; flex-shrink: 0; background: var(--card-3); }
+.vd.buena, .vd.ok { background: var(--green); }
+.vd.dudosa { background: var(--orange); }
+.vd.mala { background: var(--red); }
+.vd.none { background: transparent; border: 1.5px solid var(--card-3); }
+.vbar { display: flex; height: 12px; border-radius: 6px; overflow: hidden; background: var(--card-2); }
+.vbar .buena { background: var(--green); } .vbar .dudosa { background: var(--orange); } .vbar .mala { background: var(--red); }
+.vlegend { display: flex; gap: 14px; flex-wrap: wrap; font-size: 14px; margin-top: 8px; }
+.vlegend i { display: inline-block; }
+.hand-li { cursor: pointer; }
+.dec { display: flex; gap: 8px; align-items: flex-start; padding: 10px 0; border-bottom: 1px solid var(--line); font-size: 14px; cursor: pointer; }
+.dec:last-child { border-bottom: 0; }
+.dec .vd { margin-top: 5px; }
+.dec .w { flex: 1; min-width: 0; }
+.dec .d { color: var(--muted); font-size: 13px; margin-top: 2px; line-height: 1.4; }
+.dec .chev { color: var(--muted); font-size: 20px; }
+.mini-cards { color: var(--muted); font-size: 12px; margin-left: 4px; white-space: nowrap; }
+.vtag { font-size: 11px; font-weight: 700; padding: 2px 7px; border-radius: 99px; margin-left: 4px; white-space: nowrap; }
+.vtag.buena { background: var(--green-bg); color: var(--green); }
+.vtag.dudosa { background: var(--orange-bg); color: var(--orange); }
+.vtag.mala { background: var(--red-bg); color: var(--red); }
+.prob { margin-bottom: 10px; }
+.prob .pl { display: flex; justify-content: space-between; font-size: 15px; }
+.prob .pl span { font-weight: 700; font-variant-numeric: tabular-nums; }
+.prob .pb { height: 8px; border-radius: 4px; background: var(--card-2); overflow: hidden; margin-top: 4px; }
+.prob .pb div { height: 100%; background: var(--green); border-radius: 4px; }
+.prob .ps { font-size: 12px; color: var(--muted); margin-top: 3px; }
+td.cm { color: var(--red); font-weight: 700; }

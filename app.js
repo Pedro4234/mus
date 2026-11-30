@@ -201,6 +201,7 @@ function render() {
   else if (state.view === 'stats') renderStats(m);
   else if (state.view === 'new') renderNew();
   else if (state.view === 'settings') renderSettings();
+  else if (state.view === 'analysis') renderAnalysis();
   else renderHome();
   renderSheet();
 }
@@ -215,6 +216,7 @@ function renderHome() {
       <div class="right">${list.length ? `<button class="pill-btn" data-act="toggleEdit">${state.editing ? 'OK' : 'Editar'}</button>` : ''}</div>
     </div>
     <button class="newbtn" data-act="go" data-view="new">+ Nueva partida</button>
+    ${list.length ? `<button class="action sec" data-act="go" data-view="analysis">📈 Analizar mis decisiones</button>` : ''}
     ${list.length ? `<div class="section-t">Partidas</div>` + list.map(matchCard).join('') : `<div class="empty">Aún no hay partidas.<br>Empieza una y ve contando.</div>`}`;
 }
 function matchCard(m) {
@@ -458,8 +460,9 @@ function renderStats(m) {
   const juegosWon = (t) => s.juegoLog.filter((j) => j.winner === t).length;
   const handRows = [...hands].reverse().map((h) => {
     const r = s.results[h.id] || { gained: [0, 0] };
-    return `<div class="hand-li">
-      <div class="w">Mano ${h.handNo ?? ''}${h.mano != null ? ` · mano ${SEATS[h.mano]}` : ''}${r.won ? ` · 🏆 ${esc(teamName(m, r.won.juego))}` : ''}
+    const an = handAnalysis(m, h);
+    return `<div class="hand-li" data-act="openHand" data-mid="${m.id}" data-hid="${h.id}">
+      <div class="w">${an ? verdictDots(an.evals) : '<span class="vd none" title="sin cartas"></span>'} Mano ${h.handNo ?? ''}${h.mano != null ? ` · mano ${SEATS[h.mano]}` : ''}${r.won ? ` · 🏆 ${esc(teamName(m, r.won.juego))}` : ''}
         <div class="d">${handSummary(m, h) || 'sin lances'}</div></div>
       <div class="g"><span class="ca">+${r.gained[0]}</span> <span class="cb">+${r.gained[1]}</span></div>
       <button class="xbtn" data-act="deleteHand" data-id="${h.id}" aria-label="Borrar mano">×</button>
@@ -470,6 +473,7 @@ function renderStats(m) {
       <button class="round" data-act="go" data-view="match" aria-label="Volver">‹</button>
       <h1>Estadísticas</h1><div></div>
     </div>
+    ${analysisSummaryCard([m])}
     <div class="card">
       <h2>Resumen</h2>
       <table class="st">
@@ -493,6 +497,134 @@ function renderStats(m) {
         </div>`).join('') || '<div class="small muted">Todavía no hay manos contadas.</div>'}
     </div>
     <div class="card"><h2>Manos</h2>${handRows || '<div class="small muted">Las manos aparecerán aquí al terminarlas.</div>'}</div>`;
+}
+
+/* --- Análisis de decisiones --- */
+const simCache = new Map();
+function handAnalysis(m, h) {
+  if (!h || !h.cards || h.cards.length !== 4 || typeof MusAnalysis === 'undefined') return null;
+  const key = [h.cards.join(''), h.mano, h.lances.juego.punto ? 1 : 0, m.config.reyes, JSON.stringify(h.lances)].join('|');
+  if (simCache.has(key)) return simCache.get(key);
+  let res = null;
+  try {
+    const sim = MusAnalysis.simulate(h.cards, { reyes: m.config.reyes, mano: h.mano, punto: h.lances.juego.punto, n: 4000 });
+    res = { sim, evals: MusAnalysis.evaluateHand(h, sim) };
+  } catch { res = null; }
+  simCache.set(key, res);
+  return res;
+}
+const VLABEL = { buena: 'Buena', dudosa: 'Dudosa', mala: 'Mala' };
+function verdictDots(evals) {
+  if (!evals.length) return '<span class="vd ok"></span>';
+  const worst = evals.some((e) => e.verdict === 'mala') ? 'mala' : evals.some((e) => e.verdict === 'dudosa') ? 'dudosa' : 'buena';
+  return `<span class="vd ${worst}"></span>`;
+}
+function collect(matches) {
+  const all = [];
+  let hands = 0, withCards = 0;
+  for (const m of matches) for (const h of m.entries) {
+    hands++;
+    const an = handAnalysis(m, h);
+    if (!an) continue;
+    withCards++;
+    an.evals.forEach((e) => all.push(Object.assign({ m, h }, e)));
+  }
+  return { all, hands, withCards };
+}
+function analysisSummaryCard(matches) {
+  const { all, hands, withCards } = collect(matches);
+  if (!hands) return '';
+  const cnt = { buena: 0, dudosa: 0, mala: 0 };
+  all.forEach((e) => cnt[e.verdict]++);
+  const tot = all.length || 1;
+  return `<div class="card">
+    <h2>Tus decisiones</h2>
+    ${withCards ? `<div class="vbar">${['buena', 'dudosa', 'mala'].map((v) => `<div class="${v}" style="width:${(cnt[v] / tot) * 100}%"></div>`).join('')}</div>
+      <div class="vlegend">${['buena', 'dudosa', 'mala'].map((v) => `<span><i class="vd ${v}"></i>${cnt[v]} ${VLABEL[v].toLowerCase()}${cnt[v] === 1 ? '' : 's'}</span>`).join('')}</div>` : ''}
+    <div class="small muted" style="margin-top:8px">${withCards} de ${hands} manos con tus cartas apuntadas${withCards < hands ? ' · sin cartas no se pueden analizar' : ''}.</div>
+  </div>`;
+}
+
+function renderAnalysis() {
+  const matches = state.matches;
+  const { all, withCards } = collect(matches);
+  const by = {};
+  ['grande', 'chica', 'pares', 'juego'].forEach((L) => (by[L] = { buena: 0, dudosa: 0, mala: 0 }));
+  all.forEach((e) => by[e.lance][e.verdict]++);
+  const worst = all.filter((e) => e.verdict !== 'buena').sort((a, b) => (a.verdict === b.verdict ? 0 : a.verdict === 'mala' ? -1 : 1)).slice(0, 12);
+  // Patrones: con qué fuerza envidas / pasas
+  const avg = (arr) => (arr.length ? arr.reduce((a, b) => a + b, 0) / arr.length : null);
+  const pat = (L) => {
+    const es = all.filter((e) => e.lance === L);
+    return {
+      play: avg(es.filter((e) => /querido|Envidasteis/.test(e.accion)).map((e) => e.p)),
+      fold: avg(es.filter((e) => /No quisisteis/.test(e.accion)).map((e) => e.p)),
+      pass: avg(es.filter((e) => /paso|Paso/.test(e.accion)).map((e) => e.p)),
+    };
+  };
+  const P = (x) => (x == null ? '—' : Math.round(x * 100) + '%');
+  $app.innerHTML = `
+    <div class="bar">
+      <button class="round" data-act="go" data-view="home" aria-label="Volver">‹</button>
+      <h1>Análisis</h1><div></div>
+    </div>
+    ${analysisSummaryCard(matches)}
+    ${withCards ? `
+    <div class="card">
+      <h2>Por lance</h2>
+      <table class="st">
+        <tr><th></th><th>Buenas</th><th>Dudosas</th><th>Malas</th></tr>
+        ${Object.entries(by).map(([L, v]) => `<tr><td>${LN[L]}</td><td>${v.buena}</td><td>${v.dudosa}</td><td class="${v.mala ? 'cm' : ''}">${v.mala}</td></tr>`).join('')}
+      </table>
+    </div>
+    <div class="card">
+      <h2>Tu estilo</h2>
+      <div class="small muted" style="margin-bottom:8px">Probabilidad media de ganar el lance cuando…</div>
+      <table class="st">
+        <tr><th></th><th>Jugáis</th><th>No queréis</th><th>Pasáis</th></tr>
+        ${['grande', 'chica', 'pares', 'juego'].map((L) => { const p = pat(L); return `<tr><td>${LN[L]}</td><td>${P(p.play)}</td><td>${P(p.fold)}</td><td>${P(p.pass)}</td></tr>`; }).join('')}
+      </table>
+      <div class="small muted" style="margin-top:8px">Jugar envites por debajo del 50% pierde tantos a la larga; pasar por encima del 65% deja tantos en la mesa.</div>
+    </div>
+    <div class="card">
+      <h2>Decisiones a revisar</h2>
+      ${worst.length ? worst.map((e) => `<div class="dec" data-act="openHand" data-mid="${e.m.id}" data-hid="${e.h.id}">
+          <span class="vd ${e.verdict}"></span>
+          <div class="w"><b>${e.name}</b> · ${esc(e.accion)} <span class="mini-cards">${e.h.cards.join(' ')}</span><div class="d">${esc(e.why)}</div></div>
+          <span class="chev">›</span>
+        </div>`).join('') : '<div class="small muted">Ninguna decisión mala o dudosa. 👏</div>'}
+    </div>` : `<div class="card"><div class="small">Para analizar tus decisiones, apunta tus 4 cartas en la tarjeta que sale al empezar la mano siguiente. Con eso la app calcula, para cada lance, la probabilidad que tenía tu pareja de ganarlo.</div></div>`}
+    <div class="small muted" style="padding:4px 8px 0;line-height:1.5">Cómo se calcula: se reparten al azar miles de veces las cartas que no ves y se mira quién gana cada lance (los empates los gana el más cercano a la mano). Se juzga la decisión, no el resultado. Aún no sabe quién de tu pareja echó el envite ni las declaraciones de pares y juego.</div>`;
+}
+
+function handSheet(mid, hid) {
+  const m = state.matches.find((x) => x.id === mid);
+  const h = m && m.entries.find((e) => e.id === hid);
+  if (!h) return '<h2>Mano no encontrada</h2>';
+  const an = handAnalysis(m, h);
+  const head = `<h2>Mano ${h.handNo ?? ''}</h2><div class="sub">${esc(teamName(m, 0))} vs ${esc(teamName(m, 1))}${h.mano != null ? ` · mano: ${SEATS[h.mano]}` : ''}</div>`;
+  if (!an) return head + `<div class="small" style="text-align:center;margin-bottom:12px">No apuntaste tus cartas en esta mano, así que no se puede analizar.</div>
+    <div class="small muted" style="text-align:center">${handSummary(m, h) || 'sin lances'}</div>
+    <button class="action sec" data-act="closeSheet" style="margin-top:14px">Cerrar</button>`;
+  const { sim, evals } = an;
+  const row = (label, p, sub) => p == null ? '' : `<div class="prob"><div class="pl"><b>${label}</b><span>${Math.round(p * 100)}%</span></div>
+    <div class="pb"><div style="width:${p * 100}%"></div></div>${sub ? `<div class="ps">${sub}</div>` : ''}</div>`;
+  const P = (x) => Math.round(x * 100) + '%';
+  const juegoRow = h.lances.juego.punto && !sim.hand.juego
+    ? row('Punto', sim.punto.win, 'Nadie tenía juego')
+    : row('Juego', sim.juego.winBoth, `Si las dos parejas tienen juego · ${sim.hand.juego ? `tienes juego (${sim.hand.sum})` : `no tienes juego (${sim.hand.sum})`}`);
+  return head + `
+    <div class="cards-sel">${h.cards.map((c) => `<span class="pc">${c}</span>`).join('')}</div>
+    <div class="desc" style="margin-bottom:12px">${describeCards(h.cards)}</div>
+    <div class="lbl">Probabilidad de que gane tu pareja</div>
+    ${row('Grande', sim.grande)}
+    ${row('Chica', sim.chica)}
+    ${row('Pares', sim.pares.winBoth, `Si las dos parejas tienen pares · tu pareja tiene pares el ${P(sim.pares.mine)}, ellos el ${P(sim.pares.opp)}`)}
+    ${juegoRow}
+    <div class="lbl">Decisiones</div>
+    ${evals.length ? evals.map((e) => `<div class="dec"><span class="vd ${e.verdict}"></span><div class="w"><b>${e.name}</b> · ${esc(e.accion)} <span class="vtag ${e.verdict}">${VLABEL[e.verdict]}</span><div class="d">${esc(e.why)}</div></div></div>`).join('')
+      : '<div class="small muted">No hubo decisiones que juzgar en esta mano.</div>'}
+    <button class="action sec" data-act="closeSheet" style="margin-top:14px">Cerrar</button>`;
 }
 
 /* --- Ajustes --- */
@@ -535,9 +667,10 @@ function renderSettings() {
 /* --- Hojas --- */
 function renderSheet() {
   const sh = state.sheet, m = cur();
-  if (!sh || (!m && sh.type !== 'confirm')) { $modal.classList.add('hidden'); $modal.innerHTML = ''; return; }
+  if (!sh || (!m && sh.type !== 'confirm' && sh.type !== 'hand')) { $modal.classList.add('hidden'); $modal.innerHTML = ''; return; }
   let html = '';
-  if (sh.type === 'confirm') {
+  if (sh.type === 'hand') html = handSheet(sh.mid, sh.hid);
+  if (sh.type === 'hand') { /* ya hecho */ } else if (sh.type === 'confirm') {
     html = `<h2>${esc(sh.title)}</h2><div class="sub">${esc(sh.sub)}</div>
       <div class="sheet-actions"><button class="action sec" style="margin:0" data-act="closeSheet">Cancelar</button>
       <button class="action danger" style="margin:0" data-act="confirmYes">Borrar</button></div>`;
@@ -696,6 +829,8 @@ const A = {
   },
   pClear: () => { const m = cur(), h = m.entries.find((e) => e.id === m.prompt); if (h) h.cards = null; save(); render(); },
   pClose: () => { const m = cur(); m.prompt = null; state.cardsOpen = false; save(); render(); },
+
+  openHand: (el) => { state.sheet = { type: 'hand', mid: el.dataset.mid, hid: el.dataset.hid }; renderSheet(); },
 
   // Hojas
   closeSheet: () => { pendingConfirm = null; state.sheet = null; renderSheet(); },
