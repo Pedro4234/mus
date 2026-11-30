@@ -258,3 +258,35 @@ button.mini { cursor: pointer; }
 .prob .pb div { height: 100%; background: var(--green); border-radius: 4px; }
 .prob .ps { font-size: 12px; color: var(--muted); margin-top: 3px; }
 td.cm { color: var(--red); font-weight: 700; }
+
+/* ---- Puzles ---- */
+.pzcard { display: flex; align-items: center; gap: 12px; width: 100%; text-align: left; background: var(--card); border-radius: var(--radius); padding: 16px; margin-bottom: 10px; }
+.pzcard div { flex: 1; min-width: 0; }
+.pzcard b { display: block; font-size: 18px; }
+.pzcard span { display: block; font-size: 13px; color: var(--muted); margin-top: 2px; }
+.pzcard em { font-style: normal; color: var(--green); font-weight: 600; font-size: 14px; white-space: nowrap; }
+.pzcard:active { background: var(--card-2); }
+.pzprog { height: 4px; border-radius: 2px; background: var(--card-2); overflow: hidden; margin: 0 4px 12px; }
+.pzprog div { height: 100%; background: var(--green); }
+.pzbox { background: var(--card); border-radius: var(--radius); padding: 16px; text-align: center; margin-bottom: 12px; }
+.pzmeta { font-size: 13px; color: var(--muted); }
+.pzlance { font-size: 15px; font-weight: 700; letter-spacing: .06em; color: var(--gold); margin: 8px 0 12px; }
+.pc.big { width: 56px; height: 80px; font-size: 26px; border-radius: 8px; box-shadow: 0 3px 0 rgba(0,0,0,.35); }
+.pzq { font-size: 18px; font-weight: 600; margin-top: 14px; line-height: 1.35; }
+.pzopts { display: grid; gap: 8px; }
+.pzopt { min-height: 54px; border-radius: 14px; background: var(--card-2); font-size: 18px; font-weight: 700; }
+.pzopt:active { filter: brightness(1.25); }
+.pzopt:disabled { opacity: 1; }
+.pzopt.ok { background: var(--green-bg); color: var(--green); box-shadow: 0 0 0 1.5px var(--green-bd) inset; }
+.pzopt.meh { background: var(--orange-bg); color: var(--orange); }
+.pzopt.bad { background: var(--red-bg); color: var(--red); box-shadow: 0 0 0 1.5px var(--red-bd) inset; }
+.pzopt.dim { opacity: .4; }
+.pzreveal { background: var(--card); border-radius: var(--radius); padding: 14px 16px; margin-top: 12px; font-size: 15px; line-height: 1.45; border-left: 4px solid var(--green); }
+.pzreveal.aceptable { border-left-color: var(--orange); }
+.pzreveal.mala { border-left-color: var(--red); }
+.pzreveal b { font-size: 17px; }
+.pzreveal p { margin: 8px 0 0; }
+.pzp { display: flex; align-items: center; gap: 8px; margin-top: 10px; font-size: 13px; color: var(--muted); }
+.pzp .pb { flex: 1; height: 8px; border-radius: 4px; background: var(--card-2); overflow: hidden; }
+.pzp .pb div { height: 100%; background: var(--green); }
+.pzp strong { color: var(--text); font-size: 16px; font-variant-numeric: tabular-nums; }

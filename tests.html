@@ -14,6 +14,7 @@
 <h1>Tests del motor de mus</h1>
 <div id="out"></div>
 <script src="analysis.js"></script>
+<script src="puzzles.js"></script>
 <script>
 {
   const out = document.getElementById('out');
@@ -85,6 +86,16 @@
   t('Eval: no querer la chica con 4 ases es mala', ev3.find((e) => e.lance === 'chica')?.verdict === 'mala');
   const ev4 = M.evaluateHand(hand({ grande: { bet: 'ordago', winner: 0 } }), s1);
   t('Eval: órdago a grande con 4 reyes es buena y corta los lances siguientes', ev4.length === 1 && ev4[0].verdict === 'buena');
+
+  // Puzles: la respuesta correcta del nivel 1 es la esperada
+  const expected = ['envido', 'paso', 'noquiero', 'quiero', 'paso', 'quiero', 'noquiero', 'envido', 'noquiero', 'quiero'];
+  MusPuzzles.LEVEL1.forEach((pz, i) => {
+    const p = MusPuzzles.prob(Object.assign({}, pz));
+    const g = MusPuzzles.grade(pz, p);
+    t(`Puzle ${i + 1} (${pz.cards}, ${pz.lance}): correcta = ${expected[i]}`, g[expected[i]] === 'correcta', Math.round(p * 100) + '%');
+  });
+  const rs = MusPuzzles.randomSet(10);
+  t('Puzles aleatorios: 10 situaciones, todas con una respuesta correcta', rs.length === 10 && rs.every((pz) => Object.values(MusPuzzles.grade(pz, MusPuzzles.prob(pz))).includes('correcta')));
 
   // Rendimiento
   const t0 = performance.now(); M.simulate(H('R C 5 4'), { reyes: 8, mano: 1, n: 4000 }); const ms = performance.now() - t0;

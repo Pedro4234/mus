@@ -202,6 +202,7 @@ function render() {
   else if (state.view === 'new') renderNew();
   else if (state.view === 'settings') renderSettings();
   else if (state.view === 'analysis') renderAnalysis();
+  else if (state.view === 'puzzles') renderPuzzles();
   else renderHome();
   renderSheet();
 }
@@ -216,7 +217,10 @@ function renderHome() {
       <div class="right">${list.length ? `<button class="pill-btn" data-act="toggleEdit">${state.editing ? 'OK' : 'Editar'}</button>` : ''}</div>
     </div>
     <button class="newbtn" data-act="go" data-view="new">+ Nueva partida</button>
-    ${list.length ? `<button class="action sec" data-act="go" data-view="analysis">📈 Analizar mis decisiones</button>` : ''}
+    <div class="grid2" style="margin-top:6px">
+      <button class="action sec" style="margin:0" data-act="go" data-view="puzzles">🧩 Puzles</button>
+      <button class="action sec" style="margin:0" data-act="go" data-view="analysis" ${list.length ? '' : 'disabled'}>📈 Análisis</button>
+    </div>
     ${list.length ? `<div class="section-t">Partidas</div>` + list.map(matchCard).join('') : `<div class="empty">Aún no hay partidas.<br>Empieza una y ve contando.</div>`}`;
 }
 function matchCard(m) {
@@ -627,6 +631,67 @@ function handSheet(mid, hid) {
     <button class="action sec" data-act="closeSheet" style="margin-top:14px">Cerrar</button>`;
 }
 
+/* --- Puzles --- */
+function renderPuzzles() {
+  const P = MusPuzzles;
+  const pz = state.pz;
+  const best = state.settings.puzzleBest || {};
+  if (!pz) {
+    $app.innerHTML = `
+      <div class="bar"><button class="round" data-act="go" data-view="home" aria-label="Volver">‹</button><h1>Puzles</h1><div></div></div>
+      <div class="card small" style="line-height:1.5">Te ponemos en una situación de mesa (tus cartas, tu posición y lo que pasa) y eliges qué hacer. Después ves la probabilidad real de ganar y por qué.</div>
+      <button class="pzcard" data-act="pzStart" data-set="lvl1">
+        <div><b>Nivel 1</b><span>10 situaciones básicas: grande, chica, pares, juego y órdagos</span></div>
+        <em>${best.lvl1 != null ? `Récord ${String(best.lvl1).replace('.', ',')}/10` : 'Empezar ›'}</em>
+      </button>
+      <button class="pzcard" data-act="pzStart" data-set="random">
+        <div><b>10 aleatorios</b><span>Manos nuevas cada vez, solo situaciones con respuesta clara</span></div>
+        <em>${best.random != null ? `Récord ${String(best.random).replace('.', ',')}/10` : 'Jugar ›'}</em>
+      </button>`;
+    return;
+  }
+  const n = pz.items.length;
+  if (pz.i >= n) {
+    const score = pz.answers.reduce((a, x) => a + (x.grade === 'correcta' ? 1 : x.grade === 'aceptable' ? 0.5 : 0), 0);
+    const face = score >= 9 ? '🏆' : score >= 7 ? '👏' : score >= 5 ? '🙂' : '📚';
+    $app.innerHTML = `
+      <div class="bar"><button class="round" data-act="pzMenu" aria-label="Volver">‹</button><h1>Resultado</h1><div></div></div>
+      <div class="winner"><div class="tro">${face}</div><b>${String(score).replace('.', ',')} / ${n}</b>
+        <div class="muted small" style="margin-top:6px">${score >= 9 ? 'Muy fino.' : score >= 7 ? 'Bien jugado.' : score >= 5 ? 'Vas bien, repasa las falladas.' : 'Repasa las explicaciones y vuelve a intentarlo.'}</div></div>
+      <div class="card">${pz.items.map((it, k) => { const a = pz.answers[k]; return `<div class="dec">
+        <span class="vd ${a.grade === 'correcta' ? 'buena' : a.grade === 'aceptable' ? 'dudosa' : 'mala'}"></span>
+        <div class="w"><b>${P.LT[it.lance]}</b> · ${it.cards} <span class="mini-cards">${Math.round(it.p * 100)}%</span><div class="d">${esc(P.situation(it))}</div></div></div>`; }).join('')}</div>
+      <button class="action go" data-act="pzStart" data-set="${pz.set}">${pz.set === 'lvl1' ? 'Repetir nivel 1' : 'Otros 10 aleatorios'}</button>
+      <button class="action sec" data-act="pzMenu">Volver a puzles</button>`;
+    return;
+  }
+  const it = pz.items[pz.i];
+  if (it.p == null) it.p = P.prob(it, 8);
+  const g = P.grade(it, it.p);
+  const ans = pz.answers[pz.i];
+  const opts = P.options(it);
+  const cls = (k) => !ans ? '' : g[k] === 'correcta' ? 'ok' : g[k] === 'aceptable' ? 'meh' : k === ans.choice ? 'bad' : 'dim';
+  const head = ans ? (ans.grade === 'correcta' ? '✓ Correcto' : ans.grade === 'aceptable' ? '≈ Aceptable' : '✗ No era lo mejor') : '';
+  $app.innerHTML = `
+    <div class="bar"><button class="round" data-act="pzMenu" aria-label="Salir">‹</button><h1>Puzle ${pz.i + 1} / ${n}</h1><div></div></div>
+    <div class="pzprog"><div style="width:${(pz.i / n) * 100}%"></div></div>
+    <div class="pzbox">
+      <div class="pzmeta">${esc(P.position(it.mano))}${it.score ? ` · ${esc(it.score)}` : ''}</div>
+      <div class="pzlance">${P.LT[it.lance].toUpperCase()}</div>
+      <div class="cards-sel">${it.cards.split(' ').map((c) => `<span class="pc big">${c}</span>`).join('')}</div>
+      <div class="desc">${describeCards(it.cards.split(' '))}</div>
+      <div class="pzq">${esc(P.situation(it))}</div>
+    </div>
+    <div class="pzopts">${opts.map(([k, t]) => `<button class="pzopt ${cls(k)}" data-act="pzAnswer" data-k="${k}" ${ans ? 'disabled' : ''}>${t}${ans && k === ans.choice ? ' ←' : ''}</button>`).join('')}</div>
+    ${ans ? `<div class="pzreveal ${ans.grade}">
+        <b>${head}</b>
+        <div class="pzp"><span>Tu pareja gana</span><div class="pb"><div style="width:${it.p * 100}%"></div></div><strong>${Math.round(it.p * 100)}%</strong></div>
+        <p>${esc(P.explain(it, it.p))}</p>
+        ${it.tip ? `<p class="muted">${esc(it.tip)}</p>` : ''}
+      </div>
+      <button class="action go" data-act="pzNext">${pz.i + 1 < n ? 'Siguiente →' : 'Ver resultado'}</button>` : ''}`;
+}
+
 /* --- Ajustes --- */
 function renderSettings() {
   $app.innerHTML = `
@@ -830,6 +895,31 @@ const A = {
   pClear: () => { const m = cur(), h = m.entries.find((e) => e.id === m.prompt); if (h) h.cards = null; save(); render(); },
   pClose: () => { const m = cur(); m.prompt = null; state.cardsOpen = false; save(); render(); },
 
+  pzStart: (el) => {
+    const set = el.dataset.set;
+    const items = set === 'lvl1' ? MusPuzzles.LEVEL1.map((x) => Object.assign({}, x)) : MusPuzzles.randomSet(10, 8);
+    state.pz = { set, items, i: 0, answers: [] };
+    state.view = 'puzzles'; render(); window.scrollTo(0, 0);
+  },
+  pzAnswer: (el) => {
+    const pz = state.pz, it = pz.items[pz.i];
+    if (pz.answers[pz.i]) return;
+    const g = MusPuzzles.grade(it, it.p);
+    pz.answers[pz.i] = { choice: el.dataset.k, grade: g[el.dataset.k] };
+    buzz(); render();
+  },
+  pzNext: () => {
+    const pz = state.pz;
+    pz.i++;
+    if (pz.i >= pz.items.length) {
+      const score = pz.answers.reduce((a, x) => a + (x.grade === 'correcta' ? 1 : x.grade === 'aceptable' ? 0.5 : 0), 0);
+      const best = (state.settings.puzzleBest ||= {});
+      if (best[pz.set] == null || score > best[pz.set]) best[pz.set] = score;
+      save();
+    }
+    render(); window.scrollTo(0, 0);
+  },
+  pzMenu: () => { state.pz = null; state.view = 'puzzles'; render(); window.scrollTo(0, 0); },
   openHand: (el) => { state.sheet = { type: 'hand', mid: el.dataset.mid, hid: el.dataset.hid }; renderSheet(); },
 
   // Hojas
