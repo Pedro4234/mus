@@ -79,6 +79,42 @@ const MusAnalysis = (() => {
     let s = seed >>> 0 || 1;
     return () => { s ^= s << 13; s ^= s >>> 17; s ^= s << 5; return (s >>> 0) / 4294967296; };
   }
+  function shuffleRange(arr, start, n, rnd) {
+    for (let i = start; i < start + n; i++) {
+      const j = i + Math.floor(rnd() * (arr.length - i));
+      const t = arr[i]; arr[i] = arr[j]; arr[j] = t;
+    }
+  }
+
+  /* ---------- Lectura de la mesa ----------
+   * Lo que se ve en la mesa (señas, quién corta, quién envida) limita las manos posibles de cada jugador.
+   * Modelo simple y explícito de cómo juega la gente:
+   *   corta el mus  → tiene algo jugable: pares, la 31, dos reyes o dos ases
+   *   envida grande → al menos dos reyes      envida chica → al menos dos ases
+   *   envida pares  → medias, duples o pareja de reyes
+   *   envida juego  → la 31 o la 32           envida punto → 28 o más
+   */
+  function makePreds(R) {
+    const cnt = (h, c) => h.reduce((a, x) => a + (x === c ? 1 : 0), 0);
+    const pr = (h) => R.paresPts(h);
+    const parejaReyes = (h) => cnt(h, 'R') === 2 && pr(h) === 1;
+    return {
+      dos_reyes: (h) => cnt(h, 'R') === 2, tres_reyes: (h) => cnt(h, 'R') === 3,
+      dos_ases: (h) => cnt(h, 'A') === 2, tres_ases: (h) => cnt(h, 'A') === 3,
+      duples: (h) => pr(h) === 3, medias: (h) => pr(h) === 2, pareja: (h) => pr(h) === 1,
+      treinta_y_una: (h) => R.sum(h) === 31, juego: (h) => R.sum(h) >= 31,
+      ciego: (h) => pr(h) === 0 && R.sum(h) < 31 && cnt(h, 'R') < 2 && cnt(h, 'A') < 2,
+      sin_pares: (h) => pr(h) === 0, sin_juego: (h) => R.sum(h) < 31,
+      tiene_pares: (h) => pr(h) > 0, tiene_juego: (h) => R.sum(h) >= 31,
+      corta: (h) => pr(h) > 0 || R.sum(h) === 31 || cnt(h, 'R') >= 2 || cnt(h, 'A') >= 2,
+      env_grande: (h) => cnt(h, 'R') >= 2, env_chica: (h) => cnt(h, 'A') >= 2,
+      env_pares: (h) => pr(h) >= 2 || parejaReyes(h),
+      env_juego: (h) => R.sum(h) === 31 || R.sum(h) === 32,
+      env_punto: (h) => R.sum(h) >= 28 && R.sum(h) < 31,
+      pasa_grande: (h) => cnt(h, 'R') < 2, pasa_chica: (h) => cnt(h, 'A') < 2,
+    };
+  }
+
   function hashStr(str) { let h = 2166136261; for (const ch of str) { h ^= ch.charCodeAt(0); h = Math.imul(h, 16777619); } return h >>> 0; }
 
   /**
@@ -97,7 +133,13 @@ const MusAnalysis = (() => {
       rest.splice(i, 1);
     }
     const n = opts.n || 4000;
-    const rnd = rng(hashStr(mine.join('') + (opts.mano ?? 'x') + (opts.punto ? 'p' : '') + reyes));
+    const rnd = rng(hashStr(mine.join('') + (opts.mano ?? 'x') + (opts.punto ? 'p' : '') + reyes + JSON.stringify(opts.cons || {})));
+    // Restricciones por asiento: { 1: ['corta','env_grande'], 2: ['dos_reyes'], 3: [] }
+    const PRED = makePreds(R);
+    const consFor = (seat) => (opts.cons?.[seat] || []).map((k) => { if (!PRED[k]) throw new Error('Restricción desconocida: ' + k); return PRED[k]; });
+    const cP = consFor(2), cR1 = consFor(1), cR3 = consFor(3);
+    const hasCons = cP.length + cR1.length + cR3.length > 0;
+    const ok = (h, preds) => preds.every((f) => f(h));
     const myJuego = R.juego(mine) != null;
     const conditionPunto = !!opts.punto && !myJuego; // si tú tienes juego, no puede ser al punto
 
@@ -105,10 +147,21 @@ const MusAnalysis = (() => {
       juegoAny: 0, juegoWin: 0, juegoBoth: 0, juegoWinBoth: 0, punto: 0, puntoN: 0 };
     let tries = 0;
     const hands = [mine, null, null, null];
-    while (c.n < n && tries < n * 20) {
+    const maxTries = hasCons ? n * 400 : n * 20;
+    while (c.n < n && tries < maxTries) {
       tries++;
-      shuffleInto(rest, 12, rnd);
-      hands[1] = rest.slice(0, 4); hands[2] = rest.slice(4, 8); hands[3] = rest.slice(8, 12);
+      if (!hasCons) {
+        shuffleInto(rest, 12, rnd);
+        hands[1] = rest.slice(0, 4); hands[2] = rest.slice(4, 8); hands[3] = rest.slice(8, 12);
+      } else {
+        // Compañero primero (rechazo exacto sobre su mano), luego los rivales con el resto; si fallan, se repite todo.
+        let k = 0;
+        do { shuffleRange(rest, 0, 4, rnd); k++; } while (!ok(rest.slice(0, 4), cP) && k < 400);
+        if (!ok(rest.slice(0, 4), cP)) continue;
+        shuffleRange(rest, 4, 8, rnd);
+        hands[2] = rest.slice(0, 4); hands[1] = rest.slice(4, 8); hands[3] = rest.slice(8, 12);
+        if (!ok(hands[1], cR1) || !ok(hands[3], cR3)) continue;
+      }
       const jk = hands.map((h) => R.juego(h));
       const anyJuego = jk.some((k) => k != null);
       if (conditionPunto && anyJuego) continue; // la mesa fue al punto: nadie tenía juego
@@ -140,7 +193,7 @@ const MusAnalysis = (() => {
     }
     const p = (a, b) => (b ? a / b : null);
     return {
-      n: c.n, conditioned: conditionPunto,
+      n: c.n, conditioned: conditionPunto, tries,
       grande: p(c.grande, c.n),
       chica: p(c.chica, c.n),
       pares: { any: p(c.paresAny, c.n), win: p(c.paresWin, c.paresAny), both: p(c.paresBoth, c.n), winBoth: p(c.paresWinBoth, c.paresBoth),
@@ -216,7 +269,7 @@ const MusAnalysis = (() => {
     return out;
   }
 
-  return { simulate, evaluateHand, makeRanker, bestSeat, deckFor, norm, JUEGO_ORDER };
+  return { simulate, evaluateHand, makeRanker, makePreds, bestSeat, deckFor, norm, JUEGO_ORDER };
 })();
 
 if (typeof module !== 'undefined') module.exports = MusAnalysis;

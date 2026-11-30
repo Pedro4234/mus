@@ -644,6 +644,10 @@ function renderPuzzles() {
         <div><b>Nivel 1</b><span>10 situaciones básicas: grande, chica, pares, juego y órdagos</span></div>
         <em>${best.lvl1 != null ? `Récord ${String(best.lvl1).replace('.', ',')}/10` : 'Empezar ›'}</em>
       </button>
+      <button class="pzcard" data-act="pzStart" data-set="lvl2">
+        <div><b>Nivel 2 · Leer la mesa</b><span>Señas del compañero, quién corta y envites ya tirados</span></div>
+        <em>${best.lvl2 != null ? `Récord ${String(best.lvl2).replace('.', ',')}/10` : 'Empezar ›'}</em>
+      </button>
       <button class="pzcard" data-act="pzStart" data-set="random">
         <div><b>10 aleatorios</b><span>Manos nuevas cada vez, solo situaciones con respuesta clara</span></div>
         <em>${best.random != null ? `Récord ${String(best.random).replace('.', ',')}/10` : 'Jugar ›'}</em>
@@ -660,8 +664,8 @@ function renderPuzzles() {
         <div class="muted small" style="margin-top:6px">${score >= 9 ? 'Muy fino.' : score >= 7 ? 'Bien jugado.' : score >= 5 ? 'Vas bien, repasa las falladas.' : 'Repasa las explicaciones y vuelve a intentarlo.'}</div></div>
       <div class="card">${pz.items.map((it, k) => { const a = pz.answers[k]; return `<div class="dec">
         <span class="vd ${a.grade === 'correcta' ? 'buena' : a.grade === 'aceptable' ? 'dudosa' : 'mala'}"></span>
-        <div class="w"><b>${P.LT[it.lance]}</b> · ${it.cards} <span class="mini-cards">${Math.round(it.p * 100)}%</span><div class="d">${esc(P.situation(it))}</div></div></div>`; }).join('')}</div>
-      <button class="action go" data-act="pzStart" data-set="${pz.set}">${pz.set === 'lvl1' ? 'Repetir nivel 1' : 'Otros 10 aleatorios'}</button>
+        <div class="w"><b>${P.LT[it.lance]}</b> · ${it.cards} <span class="mini-cards">${Math.round(it.p * 100)}%</span><div class="d">${esc(it.prev ? it.prev[it.prev.length - 1] : P.situation(it))}</div></div></div>`; }).join('')}</div>
+      <button class="action go" data-act="pzStart" data-set="${pz.set}">${pz.set === 'lvl1' ? 'Repetir nivel 1' : pz.set === 'lvl2' ? 'Repetir nivel 2' : 'Otros 10 aleatorios'}</button>
       <button class="action sec" data-act="pzMenu">Volver a puzles</button>`;
     return;
   }
@@ -680,6 +684,7 @@ function renderPuzzles() {
       <div class="pzlance">${P.LT[it.lance].toUpperCase()}</div>
       <div class="cards-sel">${it.cards.split(' ').map((c) => `<span class="pc big">${c}</span>`).join('')}</div>
       <div class="desc">${describeCards(it.cards.split(' '))}</div>
+      ${P.context(it).length ? `<div class="pzctx">${P.context(it).map(([k, t]) => `<div><span>${k}</span>${esc(t)}</div>`).join('')}</div>` : ''}
       <div class="pzq">${esc(P.situation(it))}</div>
     </div>
     <div class="pzopts">${opts.map(([k, t]) => `<button class="pzopt ${cls(k)}" data-act="pzAnswer" data-k="${k}" ${ans ? 'disabled' : ''}>${t}${ans && k === ans.choice ? ' ←' : ''}</button>`).join('')}</div>
@@ -897,7 +902,7 @@ const A = {
 
   pzStart: (el) => {
     const set = el.dataset.set;
-    const items = set === 'lvl1' ? MusPuzzles.LEVEL1.map((x) => Object.assign({}, x)) : MusPuzzles.randomSet(10, 8);
+    const items = set === 'lvl1' || set === 'lvl2' ? MusPuzzles[set === 'lvl1' ? 'LEVEL1' : 'LEVEL2'].map((x) => Object.assign({}, x)) : MusPuzzles.randomSet(10, 8);
     state.pz = { set, items, i: 0, answers: [] };
     state.view = 'puzzles'; render(); window.scrollTo(0, 0);
   },

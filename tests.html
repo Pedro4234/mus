@@ -94,6 +94,24 @@
     const g = MusPuzzles.grade(pz, p);
     t(`Puzle ${i + 1} (${pz.cards}, ${pz.lance}): correcta = ${expected[i]}`, g[expected[i]] === 'correcta', Math.round(p * 100) + '%');
   });
+  // Restricciones (leer la mesa)
+  const c0 = M.simulate(H('R C S A'), { reyes: 8, mano: 1, n: 3000 });
+  const c1 = M.simulate(H('R C S A'), { reyes: 8, mano: 1, n: 3000, cons: { 1: ['corta', 'env_grande'] } });
+  t('Restricción: si el rival envida la grande, tu grande vale menos', c1.grande < c0.grande - 0.2, `${Math.round(c0.grande * 100)}% → ${Math.round(c1.grande * 100)}%`);
+  const c2 = M.simulate(H('7 6 5 A'), { reyes: 8, mano: 3, n: 2000, cons: { 2: ['tres_reyes'] } });
+  t('Restricción: compañero con tres reyes → grande casi segura', c2.grande > 0.9, Math.round(c2.grande * 100) + '%');
+  const c3 = M.simulate(H('C 7 6 5'), { reyes: 8, mano: 1, n: 2000, cons: { 2: ['treinta_y_una'] } });
+  t('Restricción: compañero con 31 → tu pareja gana casi siempre el juego', c3.juego.winBoth > 0.7, Math.round(c3.juego.winBoth * 100) + '%');
+
+  // Nivel 2
+  const expected2 = ['noquiero', 'noquiero', 'noquiero', 'quiero', 'noquiero', 'quiero', 'quiero', 'noquiero', 'envido', 'quiero'];
+  MusPuzzles.LEVEL2.forEach((pz, i) => {
+    const p = MusPuzzles.prob(Object.assign({}, pz));
+    const g = MusPuzzles.grade(pz, p);
+    t(`Nivel 2 · ${i + 1} (${pz.cards}, ${pz.lance}): correcta = ${expected2[i]}`, g[expected2[i]] === 'correcta', Math.round(p * 100) + '%');
+  });
+  t('Nivel 2: todos tienen contexto', MusPuzzles.LEVEL2.every((pz) => MusPuzzles.context(pz).length > 0));
+
   const rs = MusPuzzles.randomSet(10);
   t('Puzles aleatorios: 10 situaciones, todas con una respuesta correcta', rs.length === 10 && rs.every((pz) => Object.values(MusPuzzles.grade(pz, MusPuzzles.prob(pz))).includes('correcta')));
 
