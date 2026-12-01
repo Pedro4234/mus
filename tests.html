@@ -112,6 +112,10 @@
   });
   t('Nivel 2: todos tienen contexto', MusPuzzles.LEVEL2.every((pz) => MusPuzzles.context(pz).length > 0));
 
+  const t2 = performance.now(); const rs2 = MusPuzzles.randomSet2(10); const ms2 = performance.now() - t2;
+  t('Nivel 2 aleatorio: 10 mesas con contexto y respuesta correcta', rs2.length === 10 && rs2.every((pz) => MusPuzzles.context(pz).length > 0 && Object.values(MusPuzzles.grade(pz, pz.p)).includes('correcta')), ms2.toFixed(0) + ' ms');
+  t('Nivel 2 aleatorio: generados de verdad (no del nivel fijo)', rs2.filter((pz) => pz.n === 2000).length >= 8, rs2.filter((pz) => pz.n === 2000).length + '/10');
+  t('Nivel 2 aleatorio: < 500 ms por mesa (se generan de una en una)', ms2 / 10 < 500, ms2.toFixed(0) + ' ms');
   const rs = MusPuzzles.randomSet(10);
   t('Puzles aleatorios: 10 situaciones, todas con una respuesta correcta', rs.length === 10 && rs.every((pz) => Object.values(MusPuzzles.grade(pz, MusPuzzles.prob(pz))).includes('correcta')));
 

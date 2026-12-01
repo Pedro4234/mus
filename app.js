@@ -648,6 +648,10 @@ function renderPuzzles() {
         <div><b>Nivel 2 · Leer la mesa</b><span>Señas del compañero, quién corta y envites ya tirados</span></div>
         <em>${best.lvl2 != null ? `Récord ${String(best.lvl2).replace('.', ',')}/10` : 'Empezar ›'}</em>
       </button>
+      <button class="pzcard" data-act="pzStart" data-set="random2">
+        <div><b>Nivel 2 aleatorio</b><span>Mesas nuevas cada vez, con señas, cortes y envites sacados de las cartas reales</span></div>
+        <em>${best.random2 != null ? `Récord ${String(best.random2).replace('.', ',')}/10` : 'Jugar ›'}</em>
+      </button>
       <button class="pzcard" data-act="pzStart" data-set="random">
         <div><b>10 aleatorios</b><span>Manos nuevas cada vez, solo situaciones con respuesta clara</span></div>
         <em>${best.random != null ? `Récord ${String(best.random).replace('.', ',')}/10` : 'Jugar ›'}</em>
@@ -665,11 +669,11 @@ function renderPuzzles() {
       <div class="card">${pz.items.map((it, k) => { const a = pz.answers[k]; return `<div class="dec">
         <span class="vd ${a.grade === 'correcta' ? 'buena' : a.grade === 'aceptable' ? 'dudosa' : 'mala'}"></span>
         <div class="w"><b>${P.LT[it.lance]}</b> · ${it.cards} <span class="mini-cards">${Math.round(it.p * 100)}%</span><div class="d">${esc(it.prev ? it.prev[it.prev.length - 1] : P.situation(it))}</div></div></div>`; }).join('')}</div>
-      <button class="action go" data-act="pzStart" data-set="${pz.set}">${pz.set === 'lvl1' ? 'Repetir nivel 1' : pz.set === 'lvl2' ? 'Repetir nivel 2' : 'Otros 10 aleatorios'}</button>
+      <button class="action go" data-act="pzStart" data-set="${pz.set}">${pz.set === 'lvl1' ? 'Repetir nivel 1' : pz.set === 'lvl2' ? 'Repetir nivel 2' : pz.set === 'random2' ? 'Otras 10 mesas' : 'Otros 10 aleatorios'}</button>
       <button class="action sec" data-act="pzMenu">Volver a puzles</button>`;
     return;
   }
-  const it = pz.items[pz.i];
+  const it = pz.items[pz.i] || (pz.items[pz.i] = P.randomPuzzle2(8));
   if (it.p == null) it.p = P.prob(it, 8);
   const g = P.grade(it, it.p);
   const ans = pz.answers[pz.i];
@@ -902,7 +906,7 @@ const A = {
 
   pzStart: (el) => {
     const set = el.dataset.set;
-    const items = set === 'lvl1' || set === 'lvl2' ? MusPuzzles[set === 'lvl1' ? 'LEVEL1' : 'LEVEL2'].map((x) => Object.assign({}, x)) : MusPuzzles.randomSet(10, 8);
+    const items = set === 'lvl1' || set === 'lvl2' ? MusPuzzles[set === 'lvl1' ? 'LEVEL1' : 'LEVEL2'].map((x) => Object.assign({}, x)) : set === 'random2' ? Array(10).fill(null) /* se generan al llegar a cada una */ : MusPuzzles.randomSet(10, 8);
     state.pz = { set, items, i: 0, answers: [] };
     state.view = 'puzzles'; render(); window.scrollTo(0, 0);
   },

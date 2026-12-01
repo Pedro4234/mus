@@ -187,7 +187,101 @@ const MusPuzzles = (() => {
   }
   function randomSet(n = 10, reyes = 8) { return Array.from({ length: n }, () => randomPuzzle(reyes)); }
 
-  return { LEVEL1, LEVEL2, context, LT, position, situation, options, prob, grade, explain, randomSet, randomPuzzle };
+  /* ---------- Nivel 2 aleatorio: se reparte una mesa entera y el contexto sale de las cartas reales ---------- */
+  const SENAS = [['duples', 'duples'], ['tres_reyes', 'tres reyes'], ['treinta_y_una', '31'], ['medias', 'medias'],
+    ['dos_reyes', 'dos reyes'], ['dos_ases', 'dos ases'], ['ciego', 'ciego']];
+  const ENV = { grande: 'env_grande', chica: 'env_chica', pares: 'env_pares', juego: 'env_juego' };
+  const PASA = { grande: 'pasa_grande', chica: 'pasa_chica' };
+  const READ = {
+    corta: 'Cortar el mus indica algo: pares, 31, o al menos dos reyes o dos ases.',
+    env_grande: 'Quien envida la grande suele llevar dos reyes o más.',
+    env_chica: 'Quien envida la chica suele llevar dos ases o más.',
+    env_pares: 'Quien envida pares suele llevar medias, duples o pareja de reyes.',
+    env_juego: 'Quien envida juego suele llevar 31 o 32.',
+    pasa_grande: 'Quien pasa la grande no suele tener dos reyes.',
+    pasa_chica: 'Quien pasa la chica no suele tener dos ases.',
+  };
+  const lc = (s) => s.charAt(0).toLowerCase() + s.slice(1);
+
+  function randomPuzzle2(reyes = 8) {
+    const RK = MusAnalysis.makeRanker(reyes);
+    const PRED = MusAnalysis.makePreds(RK);
+    const order = ['R', 'C', 'S', '7', '6', '5', '4', '3', '2', 'A'];
+    // Elegimos antes si la respuesta buena será "ir" (quiero/envido) o "no ir", para que haya de las dos.
+    const wantGo = Math.random() < 0.5;
+    for (let tries = 0; tries < 300; tries++) {
+      const d = MusAnalysis.deckFor(reyes).slice();
+      for (let i = 0; i < 16; i++) { const j = i + rnd(d.length - i); [d[i], d[j]] = [d[j], d[i]]; }
+      const H = [0, 1, 2, 3].map((s) => d.slice(s * 4, s * 4 + 4));
+      const mano = rnd(4);
+      const lance = ['grande', 'chica', 'pares', 'juego'][rnd(4)];
+      const t = Math.random();
+      const type = t < 0.6 ? 'responder' : t < 0.8 ? 'ordago' : 'hablar';
+      // Filtro barato: quién gana de verdad en este reparto (se correlaciona con la respuesta).
+      const realWin = MusAnalysis.bestSeat(H.map((h) => RK[lance](h)), mano);
+      if (realWin < 0 || (realWin % 2 === 0) !== wantGo) continue;
+      const cons = { 1: [], 2: [], 3: [] };
+      const pz = { mano, lance, type, prev: [], sena: null, corta: null, n: 2000 };
+
+      // Seña del compañero (la más fuerte que tenga); a veces no hace seña.
+      const s = SENAS.find(([k]) => PRED[k](H[2]));
+      if (s && Math.random() < 0.85) { pz.sena = s[1]; cons[2].push(s[0]); }
+      // Quién cortó el mus (un rival que tenga con qué cortar).
+      const cutters = [1, 3].filter((x) => PRED.corta(H[x]));
+      if (cutters.length && Math.random() < 0.5) { pz.corta = cutters[rnd(cutters.length)]; cons[pz.corta].push('corta'); }
+
+      if (type === 'hablar') {
+        if (!PASA[lance]) continue; // en pares/juego no hay lectura de "pasar" fiable
+        // Los que hablan antes que tú han pasado.
+        const before = []; for (let x = mano; x !== 0; x = (x + 1) % 4) before.push(x);
+        if (!before.every((x) => PRED[PASA[lance]](H[x]))) continue;
+        before.forEach((x) => { if (x !== 2 || !pz.sena) cons[x].push(PASA[lance]); });
+        if (!before.length && !pz.sena && pz.corta == null) continue; // nada que leer
+        pz.prev.push(before.length ? `Han pasado: ${before.map((x) => lc(SEAT[x])).join(', ')}` : 'Eres el primero en hablar');
+      } else {
+        const bettors = [1, 3].filter((x) => PRED[ENV[lance]](H[x]));
+        if (!bettors.length) continue;
+        const b = bettors[rnd(bettors.length)];
+        // A veces el mismo rival ya envidó la grande antes.
+        if ((lance === 'pares' || lance === 'juego') && PRED.env_grande(H[b]) && Math.random() < 0.5) {
+          cons[b].push('env_grande'); pz.prev.push(`${SEAT[b]} envidó la grande`);
+        }
+        cons[b].push(ENV[lance]);
+        if (type === 'responder') { pz.amount = [2, 2, 3, 5][rnd(4)]; pz.prev.push(`${SEAT[b]} envida ${pz.amount} a ${LN[lance]}`); }
+        else { pz.score = `Vais ${30 + rnd(8)} a ${30 + rnd(8)}, a 40 tantos`; pz.prev.push(`${SEAT[b]} echa órdago a ${LN[lance]}`); }
+      }
+      if (!pz.sena && pz.corta == null && pz.prev.length < 2 && type !== 'hablar') {
+        if (Math.random() < 0.5) continue; // que casi siempre haya algo que leer
+      }
+      Object.keys(cons).forEach((k) => { if (!cons[k].length) delete cons[k]; });
+      pz.cons = cons;
+      pz.cards = H[0].slice().sort((x, y) => order.indexOf(x) - order.indexOf(y)).join(' ');
+      // En pares/juego hace falta que tu pareja tenga jugada.
+      if (lance === 'pares' && !PRED.tiene_pares(H[0]) && !PRED.tiene_pares(H[2])) continue;
+      if (lance === 'juego' && !PRED.tiene_juego(H[0]) && !PRED.tiene_juego(H[2])) continue;
+
+      const sim = MusAnalysis.simulate(pz.cards.split(' '), { reyes, mano, n: pz.n, cons });
+      if (sim.n < 300) continue;
+      const p = lance === 'grande' ? sim.grande : lance === 'chica' ? sim.chica : lance === 'pares' ? sim.pares.winBoth : sim.juego.winBoth;
+      if (!clear(pz, p)) continue;
+      const g = grade(pz, p);
+      if (wantGo !== (g.quiero === 'correcta' || g.envido === 'correcta')) continue;
+      // Que la mesa importe: sin el contexto la probabilidad tiene que ser bastante distinta.
+      const s0 = MusAnalysis.simulate(pz.cards.split(' '), { reyes, mano, n: 800 });
+      const p0 = lance === 'grande' ? s0.grande : lance === 'chica' ? s0.chica : lance === 'pares' ? s0.pares.winBoth : s0.juego.winBoth;
+      if (Math.abs(p - p0) < 0.2) continue;
+      pz.p0 = p0;
+      pz.p = p;
+      const reads = [...new Set(Object.values(cons).flat())].map((k) => READ[k]).filter(Boolean);
+      if (pz.sena) reads.push(`Con la seña de ${pz.sena} cuentas con las cartas de tu compañero.`);
+      pz.tip = `Sin mirar la mesa, ganarías el ${Math.round(p0 * 100)}%. ` + reads.join(' ');
+      return pz;
+    }
+    return Object.assign({}, LEVEL2[rnd(LEVEL2.length)]);
+  }
+  function randomSet2(n = 10, reyes = 8) { return Array.from({ length: n }, () => randomPuzzle2(reyes)); }
+
+  return { LEVEL1, LEVEL2, context, LT, position, situation, options, prob, grade, explain, randomSet, randomPuzzle, randomSet2, randomPuzzle2 };
 })();
 
 if (typeof module !== 'undefined') module.exports = MusPuzzles;
