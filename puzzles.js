@@ -89,6 +89,7 @@ const MusPuzzles = (() => {
   }
 
   function position(mano) {
+    if (mano == null) return 'Posición sin apuntar';
     return ['Eres mano', 'Eres postre (hablas el último)', 'Tu compañero es mano', 'Hablas segundo (es mano el rival de tu izquierda)'][mano];
   }
 
@@ -279,9 +280,36 @@ const MusPuzzles = (() => {
     }
     return Object.assign({}, LEVEL2[rnd(LEVEL2.length)]);
   }
+  /* ---------- Puzles con tus propias manos ----------
+   * h = mano guardada, e = evaluación de analysis.evaluateHand. Devuelve un puzle con la decisión que tomaste. */
+  function fromEval(h, e, label) {
+    const l = h.lances[e.lance];
+    const lance = e.lance === 'juego' && l.punto ? 'punto' : e.lance;
+    const sort = (cs) => cs.slice().sort((x, y) => ORDER.indexOf(x) - ORDER.indexOf(y));
+    const pz = { cards: sort(h.cards).join(' '), mano: h.mano, lance, p: e.p, own: { label, accion: e.accion, verdict: e.verdict, why: e.why } };
+    if (l.bet === 'paso') { pz.type = 'hablar'; pz.own.did = 'paso'; }
+    else if (l.bet === 'querido' && l.bettor === 0) { pz.type = 'hablar'; pz.own.did = 'envido'; }
+    else if (l.bet === 'querido') { pz.type = 'responder'; pz.amount = l.amount || 2; pz.own.did = 'quiero'; }
+    else if (l.bet === 'noquiero' && l.bettor === 0) { pz.type = 'hablar'; pz.own.did = 'envido'; }
+    else if (l.bet === 'noquiero') { const D = Math.max(1, l.amount); pz.type = 'responder'; pz.amount = D === 1 ? 2 : D + 2; pz.own.did = 'noquiero'; }
+    else if (l.bet === 'ordago') { pz.type = 'ordago'; pz.own.did = 'quiero'; }
+    else return null;
+    return pz;
+  }
+  const ORDER = ['R', 'C', 'S', '7', '6', '5', '4', '3', '2', 'A'];
+  /** items = [{h, e, label}]. Prioriza tus fallos (mala/dudosa) y completa con aciertos, hasta n. */
+  function ownSet(items, n = 10) {
+    const shuf = (a) => { for (let i = a.length - 1; i > 0; i--) { const j = rnd(i + 1); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+    const bad = shuf(items.filter((x) => x.e.verdict !== 'buena')), good = shuf(items.filter((x) => x.e.verdict === 'buena'));
+    const pick = bad.slice(0, Math.min(bad.length, Math.ceil(n * 0.7)));
+    pick.push(...good.slice(0, n - pick.length));
+    if (pick.length < n) pick.push(...bad.slice(pick.length, n));
+    return shuf(pick.map((x) => fromEval(x.h, x.e, x.label)).filter(Boolean));
+  }
+
   function randomSet2(n = 10, reyes = 8) { return Array.from({ length: n }, () => randomPuzzle2(reyes)); }
 
-  return { LEVEL1, LEVEL2, context, LT, position, situation, options, prob, grade, explain, randomSet, randomPuzzle, randomSet2, randomPuzzle2 };
+  return { LEVEL1, LEVEL2, context, LT, position, situation, options, prob, grade, explain, randomSet, randomPuzzle, randomSet2, randomPuzzle2, fromEval, ownSet };
 })();
 
 if (typeof module !== 'undefined') module.exports = MusPuzzles;

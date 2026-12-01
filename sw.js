@@ -1,6 +1,6 @@
 // Service worker: guarda la app en caché para que funcione sin conexión.
 // Sube la versión cada vez que cambies algún archivo.
-const CACHE = 'mus-v6';
+const CACHE = 'mus-v7';
 const FILES = ['./', 'index.html', 'styles.css', 'analysis.js', 'puzzles.js', 'app.js', 'manifest.webmanifest', 'icons/icon-180.png', 'icons/icon-192.png', 'icons/icon-512.png'];
 
 self.addEventListener('install', (e) => {

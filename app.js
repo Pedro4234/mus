@@ -217,6 +217,7 @@ function renderHome() {
       <div class="right">${list.length ? `<button class="pill-btn" data-act="toggleEdit">${state.editing ? 'OK' : 'Editar'}</button>` : ''}</div>
     </div>
     <button class="newbtn" data-act="go" data-view="new">+ Nueva partida</button>
+    ${backupDue() ? `<button class="bkline" data-act="backup">💾 ${backupDue()} manos sin copia de seguridad · <b>Guardar</b></button>` : ''}
     <div class="grid2" style="margin-top:6px">
       <button class="action sec" style="margin:0" data-act="go" data-view="puzzles">🧩 Puzles</button>
       <button class="action sec" style="margin:0" data-act="go" data-view="analysis" ${list.length ? '' : 'disabled'}>📈 Análisis</button>
@@ -535,6 +536,10 @@ function collect(matches) {
   }
   return { all, hands, withCards };
 }
+/** Decisiones de tus partidas que se pueden convertir en puzle (necesitan tus 4 cartas). */
+function ownItems() {
+  return collect(state.matches).all.map((x) => ({ h: x.h, e: x, label: `${teamName(x.m, 0)} vs ${teamName(x.m, 1)}, ${new Date(x.m.createdAt).toLocaleDateString('es-ES', { day: 'numeric', month: 'short' })}` }));
+}
 function analysisSummaryCard(matches) {
   const { all, hands, withCards } = collect(matches);
   if (!hands) return '';
@@ -637,9 +642,15 @@ function renderPuzzles() {
   const pz = state.pz;
   const best = state.settings.puzzleBest || {};
   if (!pz) {
+    const own = ownItems();
+    const ownBad = own.filter((x) => x.e.verdict !== 'buena').length;
     $app.innerHTML = `
       <div class="bar"><button class="round" data-act="go" data-view="home" aria-label="Volver">‹</button><h1>Puzles</h1><div></div></div>
       <div class="card small" style="line-height:1.5">Te ponemos en una situación de mesa (tus cartas, tu posición y lo que pasa) y eliges qué hacer. Después ves la probabilidad real de ganar y por qué.</div>
+      <button class="pzcard" data-act="pzStart" data-set="own" ${own.length >= 3 ? '' : 'disabled'}>
+        <div><b>⭐ Tus manos</b><span>${own.length >= 3 ? `Decisiones reales de tus partidas, primero las ${ownBad} que el análisis marcó como mejorables` : 'Apunta tus cartas en unas cuantas manos y aquí te saldrán tus propias jugadas'}</span></div>
+        <em>${own.length >= 3 ? `${Math.min(10, own.length)} ›` : `${own.length}/3`}</em>
+      </button>
       <button class="pzcard" data-act="pzStart" data-set="lvl1">
         <div><b>Nivel 1</b><span>10 situaciones básicas: grande, chica, pares, juego y órdagos</span></div>
         <em>${best.lvl1 != null ? `Récord ${String(best.lvl1).replace('.', ',')}/10` : 'Empezar ›'}</em>
@@ -661,15 +672,16 @@ function renderPuzzles() {
   const n = pz.items.length;
   if (pz.i >= n) {
     const score = pz.answers.reduce((a, x) => a + (x.grade === 'correcta' ? 1 : x.grade === 'aceptable' ? 0.5 : 0), 0);
-    const face = score >= 9 ? '🏆' : score >= 7 ? '👏' : score >= 5 ? '🙂' : '📚';
+    const r = score / n;
+    const face = r >= 0.9 ? '🏆' : r >= 0.7 ? '👏' : r >= 0.5 ? '🙂' : '📚';
     $app.innerHTML = `
       <div class="bar"><button class="round" data-act="pzMenu" aria-label="Volver">‹</button><h1>Resultado</h1><div></div></div>
       <div class="winner"><div class="tro">${face}</div><b>${String(score).replace('.', ',')} / ${n}</b>
-        <div class="muted small" style="margin-top:6px">${score >= 9 ? 'Muy fino.' : score >= 7 ? 'Bien jugado.' : score >= 5 ? 'Vas bien, repasa las falladas.' : 'Repasa las explicaciones y vuelve a intentarlo.'}</div></div>
+        <div class="muted small" style="margin-top:6px">${r >= 0.9 ? 'Muy fino.' : r >= 0.7 ? 'Bien jugado.' : r >= 0.5 ? 'Vas bien, repasa las falladas.' : 'Repasa las explicaciones y vuelve a intentarlo.'}</div></div>
       <div class="card">${pz.items.map((it, k) => { const a = pz.answers[k]; return `<div class="dec">
         <span class="vd ${a.grade === 'correcta' ? 'buena' : a.grade === 'aceptable' ? 'dudosa' : 'mala'}"></span>
-        <div class="w"><b>${P.LT[it.lance]}</b> · ${it.cards} <span class="mini-cards">${Math.round(it.p * 100)}%</span><div class="d">${esc(it.prev ? it.prev[it.prev.length - 1] : P.situation(it))}</div></div></div>`; }).join('')}</div>
-      <button class="action go" data-act="pzStart" data-set="${pz.set}">${pz.set === 'lvl1' ? 'Repetir nivel 1' : pz.set === 'lvl2' ? 'Repetir nivel 2' : pz.set === 'random2' ? 'Otras 10 mesas' : 'Otros 10 aleatorios'}</button>
+        <div class="w"><b>${P.LT[it.lance]}</b> · ${it.cards} <span class="mini-cards">${Math.round(it.p * 100)}%</span><div class="d">${esc(it.own ? `${it.own.label} · en la partida: ${it.own.accion}` : it.prev ? it.prev[it.prev.length - 1] : P.situation(it))}</div></div></div>`; }).join('')}</div>
+      <button class="action go" data-act="pzStart" data-set="${pz.set}">${pz.set === 'lvl1' ? 'Repetir nivel 1' : pz.set === 'lvl2' ? 'Repetir nivel 2' : pz.set === 'random2' ? 'Otras 10 mesas' : pz.set === 'own' ? 'Otra tanda de tus manos' : 'Otros 10 aleatorios'}</button>
       <button class="action sec" data-act="pzMenu">Volver a puzles</button>`;
     return;
   }
@@ -684,6 +696,7 @@ function renderPuzzles() {
     <div class="bar"><button class="round" data-act="pzMenu" aria-label="Salir">‹</button><h1>Puzle ${pz.i + 1} / ${n}</h1><div></div></div>
     <div class="pzprog"><div style="width:${(pz.i / n) * 100}%"></div></div>
     <div class="pzbox">
+      ${it.own ? `<div class="pzown">De tu partida · ${esc(it.own.label)}</div>` : ''}
       <div class="pzmeta">${esc(P.position(it.mano))}${it.score ? ` · ${esc(it.score)}` : ''}</div>
       <div class="pzlance">${P.LT[it.lance].toUpperCase()}</div>
       <div class="cards-sel">${it.cards.split(' ').map((c) => `<span class="pc big">${c}</span>`).join('')}</div>
@@ -697,6 +710,7 @@ function renderPuzzles() {
         <div class="pzp"><span>Tu pareja gana</span><div class="pb"><div style="width:${it.p * 100}%"></div></div><strong>${Math.round(it.p * 100)}%</strong></div>
         <p>${esc(P.explain(it, it.p))}</p>
         ${it.tip ? `<p class="muted">${esc(it.tip)}</p>` : ''}
+        ${it.own ? `<p class="pzdid">En la partida: <b>${esc(it.own.accion)}</b>${ans.choice === it.own.did ? ' — hoy has elegido lo mismo.' : ' — hoy has elegido distinto.'}</p>` : ''}
       </div>
       <button class="action go" data-act="pzNext">${pz.i + 1 < n ? 'Siguiente →' : 'Ver resultado'}</button>` : ''}`;
 }
@@ -714,12 +728,13 @@ function renderSettings() {
     </div>
     <div class="card">
       <h2>Tus datos</h2>
-      <div class="small muted" style="margin-bottom:10px">Las partidas se guardan solo en este dispositivo. Haz una copia de vez en cuando.</div>
+      <div class="small muted" style="margin-bottom:10px">Las partidas viven solo en este móvil. Si borras Safari o cambias de móvil se pierden: guarda una copia en Archivos, iCloud o mándatela por WhatsApp.</div>
+      <button class="action go" style="margin:0 0 8px" data-act="backup">💾 Guardar copia</button>
+      <div class="small muted" style="margin-bottom:10px">${state.settings.lastBackup ? `Última copia: ${new Date(state.settings.lastBackup.at).toLocaleDateString('es-ES')} · ${handCount() - state.settings.lastBackup.hands} manos nuevas desde entonces` : 'Todavía no has guardado ninguna copia.'}</div>
       <div class="grid2">
         <button class="action sec" style="margin:0" data-act="copyAll">Copiar JSON</button>
-        <button class="action sec" style="margin:0" data-act="exportAll">Descargar</button>
+        <label class="action sec" style="display:flex;align-items:center;justify-content:center;margin:0">Restaurar copia<input type="file" id="importFile" accept="application/json,.json" hidden></label>
       </div>
-      <label class="action sec" style="display:flex;align-items:center;justify-content:center;margin-top:8px">Importar archivo<input type="file" id="importFile" accept="application/json,.json" hidden></label>
       <div class="small muted" style="margin-top:8px">${state.matches.length} partidas guardadas</div>
     </div>
     <div class="card">
@@ -777,6 +792,26 @@ function toast(msg) {
 }
 function buzz() { try { navigator.vibrate?.(8); } catch { /* sin vibración */ } }
 const exportData = () => ({ app: 'mus', version: 3, exportedAt: new Date().toISOString(), matches: state.matches });
+const handCount = () => state.matches.reduce((a, m) => a + m.entries.length, 0);
+/** Manos sin copia: solo se avisa (sin popup) cuando hay bastantes o hace tiempo. */
+function backupDue() {
+  const lb = state.settings.lastBackup, n = handCount();
+  const since = n - (lb?.hands || 0);
+  if (since <= 0) return 0;
+  const days = lb ? (Date.now() - new Date(lb.at).getTime()) / 864e5 : Infinity;
+  return since >= 20 || (days > 14 && since >= 5) ? since : 0;
+}
+/** Guarda una copia: en el móvil abre el menú de compartir (Archivos, iCloud, WhatsApp, correo…). */
+async function backup() {
+  const name = `mus-copia-${new Date().toISOString().slice(0, 10)}.json`;
+  const json = JSON.stringify(exportData());
+  const done = () => { state.settings.lastBackup = { at: new Date().toISOString(), hands: handCount() }; save(); render(); toast('Copia guardada'); };
+  try {
+    const file = new File([json], name, { type: 'application/json' });
+    if (navigator.canShare?.({ files: [file] })) { await navigator.share({ files: [file], title: 'Copia de Mus' }); done(); return; }
+  } catch (e) { if (e?.name === 'AbortError') return; }
+  download(name, JSON.parse(json)); done();
+}
 function download(name, data) {
   const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
   const a = document.createElement('a');
@@ -792,8 +827,10 @@ function importFile(ev) {
     const list = Array.isArray(data) ? data : data.matches || [data];
     let n = 0;
     for (const m of list) {
-      if (!m?.id || !m.config || !Array.isArray(m.entries) || state.matches.some((x) => x.id === m.id)) continue;
-      state.matches.push(m); n++;
+      if (!m?.id || !m.config || !Array.isArray(m.entries)) continue;
+      const i = state.matches.findIndex((x) => x.id === m.id);
+      if (i < 0) { state.matches.push(m); n++; }
+      else if (m.entries.length > state.matches[i].entries.length) { state.matches[i] = m; n++; } // la copia tiene más manos
     }
     save(); toast(`${n} partidas importadas`); render();
   }).catch(() => toast('Archivo no válido'));
@@ -906,7 +943,7 @@ const A = {
 
   pzStart: (el) => {
     const set = el.dataset.set;
-    const items = set === 'lvl1' || set === 'lvl2' ? MusPuzzles[set === 'lvl1' ? 'LEVEL1' : 'LEVEL2'].map((x) => Object.assign({}, x)) : set === 'random2' ? Array(10).fill(null) /* se generan al llegar a cada una */ : MusPuzzles.randomSet(10, 8);
+    const items = set === 'own' ? MusPuzzles.ownSet(ownItems(), 10) : set === 'lvl1' || set === 'lvl2' ? MusPuzzles[set === 'lvl1' ? 'LEVEL1' : 'LEVEL2'].map((x) => Object.assign({}, x)) : set === 'random2' ? Array(10).fill(null) /* se generan al llegar a cada una */ : MusPuzzles.randomSet(10, 8);
     state.pz = { set, items, i: 0, answers: [] };
     state.view = 'puzzles'; render(); window.scrollTo(0, 0);
   },
@@ -923,7 +960,7 @@ const A = {
     if (pz.i >= pz.items.length) {
       const score = pz.answers.reduce((a, x) => a + (x.grade === 'correcta' ? 1 : x.grade === 'aceptable' ? 0.5 : 0), 0);
       const best = (state.settings.puzzleBest ||= {});
-      if (best[pz.set] == null || score > best[pz.set]) best[pz.set] = score;
+      if (pz.set !== 'own' && (best[pz.set] == null || score > best[pz.set])) best[pz.set] = score;
       save();
     }
     render(); window.scrollTo(0, 0);
@@ -946,6 +983,7 @@ const A = {
     try { navigator.clipboard.writeText(JSON.stringify(exportData())).then(() => toast('Copiado'), () => toast('No se pudo copiar')); }
     catch { toast('No se pudo copiar'); }
   },
+  backup: () => backup(),
   exportAll: () => download(`mus-partidas-${new Date().toISOString().slice(0, 10)}.json`, exportData()),
   wipe: () => ask('¿Borrar TODAS las partidas?', 'Haz una copia antes si quieres conservarlas.', () => { state.matches = []; save(); render(); }),
 };
@@ -966,6 +1004,7 @@ keepAwake();
 
 // Al abrir, ir directo a la partida en curso
 (function boot() {
+  try { navigator.storage?.persist?.(); } catch { /* sin soporte */ } // pide al navegador que no borre los datos
   const live = [...state.matches].filter((m) => !m.finishedAt).sort((a, b) => b.createdAt.localeCompare(a.createdAt))[0];
   if (live) { state.currentId = live.id; state.view = 'match'; }
   render();

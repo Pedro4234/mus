@@ -116,6 +116,20 @@
   t('Nivel 2 aleatorio: 10 mesas con contexto y respuesta correcta', rs2.length === 10 && rs2.every((pz) => MusPuzzles.context(pz).length > 0 && Object.values(MusPuzzles.grade(pz, pz.p)).includes('correcta')), ms2.toFixed(0) + ' ms');
   t('Nivel 2 aleatorio: generados de verdad (no del nivel fijo)', rs2.filter((pz) => pz.n === 2000).length >= 8, rs2.filter((pz) => pz.n === 2000).length + '/10');
   t('Nivel 2 aleatorio: < 500 ms por mesa (se generan de una en una)', ms2 / 10 < 500, ms2.toFixed(0) + ' ms');
+  // Puzles con tus manos
+  const ownH = (lances, cards, mano = 1) => Object.assign(hand(lances), { cards: H(cards), mano });
+  const hP = ownH({}, 'R R R C'); const sP = M.simulate(hP.cards, { reyes: 8, mano: 1, n: 2000 });
+  const eP = M.evaluateHand(hP, sP).find((e) => e.lance === 'grande');
+  const pzP = MusPuzzles.fromEval(hP, eP, 'test');
+  t('Tus manos: pasar la grande con RRRC → puzle "hablar" y la correcta es envidar', pzP.type === 'hablar' && pzP.own.did === 'paso' && MusPuzzles.grade(pzP, pzP.p).envido === 'correcta', Math.round(pzP.p * 100) + '%');
+  const hN = ownH({ chica: { bet: 'noquiero', amount: 1, bettor: 1 } }, 'A A A 4'); const sN = M.simulate(hN.cards, { reyes: 8, mano: 1, n: 2000 });
+  const pzN = MusPuzzles.fromEval(hN, M.evaluateHand(hN, sN).find((e) => e.lance === 'chica'), 'test');
+  t('Tus manos: no querer la chica con AAA4 → puzle "responder", hiciste no quiero, la correcta es quiero', pzN.type === 'responder' && pzN.own.did === 'noquiero' && MusPuzzles.grade(pzN, pzN.p).quiero === 'correcta');
+  const pool = [...Array(6)].map(() => ({ h: hP, e: Object.assign({}, eP, { verdict: 'buena' }), label: 'b' })).concat([...Array(6)].map(() => ({ h: hP, e: Object.assign({}, eP, { verdict: 'mala' }), label: 'm' })));
+  const os = MusPuzzles.ownSet(pool, 10);
+  t('Tus manos: tanda de 10 que incluye todos tus fallos primero (6 malos + 4 buenos)', os.length === 10 && os.filter((x) => x.own.verdict === 'mala').length === 6, os.filter((x) => x.own.verdict === 'mala').length + ' malos');
+  t('Tus manos: posición sin apuntar no rompe', MusPuzzles.position(null) === 'Posición sin apuntar');
+
   const rs = MusPuzzles.randomSet(10);
   t('Puzles aleatorios: 10 situaciones, todas con una respuesta correcta', rs.length === 10 && rs.every((pz) => Object.values(MusPuzzles.grade(pz, MusPuzzles.prob(pz))).includes('correcta')));
 

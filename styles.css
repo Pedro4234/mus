@@ -295,3 +295,10 @@ td.cm { color: var(--red); font-weight: 700; }
 .pzctx { margin: 12px 0 2px; text-align: left; display: flex; flex-direction: column; gap: 6px; }
 .pzctx div { display: flex; align-items: baseline; background: #2c2c2e; border-radius: 10px; padding: 8px 10px; font-size: 14px; line-height: 1.35; }
 .pzctx span { flex: 0 0 64px; margin-right: 8px; font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; color: var(--orange); }
+
+/* Aviso discreto de copia de seguridad */
+.bkline { display: block; width: 100%; margin: 8px 0 0; padding: 10px 12px; border: 0; border-radius: 12px; background: #2a2210; color: #ffd60a; font: inherit; font-size: 14px; text-align: left; }
+.bkline b { color: #fff; }
+.pzown { font-size: 12px; font-weight: 700; color: var(--gold, #ffd60a); margin-bottom: 4px; }
+.pzdid { margin-top: 8px; padding-top: 8px; border-top: 1px solid #3a3a3c; }
+.pzcard[disabled] { opacity: .5; }
