@@ -99,9 +99,13 @@
   eq([play(g, 'mus corto').lance.name, play(g, 'mus corto').cutter, Mus.turn(play(g, 'mus corto'))], ['grande', 2, 1], 'cortar lleva a la grande y habla la mano');
   g = play(g, 'mus mus mus mus');
   eq(g.lance.name, 'descarte', 'mus de los cuatro');
-  [[], [0, 0], [4], [0, 1, 2, 3, 4], [1.5]].forEach((c) => throws(() => D(g, ...c), 'descarte ilegal ' + c));
+  [[0, 0], [4], [0, 1, 2, 3, 4], [1.5]].forEach((c) => throws(() => D(g, ...c), 'descarte ilegal ' + c));
   throws(() => Mus.apply(g, { type: 'descarte' }), 'descarte sin cartas');
   [[0, 1, 2, 3], [0, 1], [0]].forEach((c) => eq(Mus.pares(D(g, ...c).hands[1]), null, 'sin pares mientras espera cartas'));
+  const none = D(D(D(D(g), 0), 1), 2);
+  eq([none.hands[1], none.discards, none.round], [g.hands[1], [1, 0, 1, 1], 1], 'se puede no tirar ninguna');
+  const over = Mus.apply(Mus.apply(Mus.newGame({ hands: ['12 12 4 5', '4 5 6 7', '7 7 7 1', '4 5 6 7'].map(H), mus: false }), { type: 'ordago' }), { type: 'quiero' });
+  eq(Mus.view(over, 0).hands.map((h) => !!h), [true, false, false, false], 'al acabar tampoco se ven las cartas ajenas');
   const kept = g.hands[1].slice(1), thrown = g.hands[1][0];
   g = D(D(D(D(g, 0), 0, 1), 0, 1, 2), 0, 1, 2, 3);
   eq([g.lance.name, g.round, g.discards, g.stock.length, g.pile.length], ['mus', 1, [4, 1, 2, 3], 14, 10], 'tras descartar se vuelve a hablar');

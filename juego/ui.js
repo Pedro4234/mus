@@ -88,7 +88,7 @@
   /* ---------- Dibujo ---------- */
   const card = (c, big) => `<div class="card" role="img" aria-label="${MusCards.label(c)}">${MusCards.svg(c, big)}</div>`;
   const pickCard = (c, i) => `<button class="card pick" data-card="${i}" aria-pressed="${picked.includes(i)}" aria-label="${MusCards.label(c)}">${MusCards.svg(c, true)}</button>`;
-  const say = (a) => ({ mus: 'Mus', corto: '¡Corto!', descarte: `Tiro ${a.n}`, paso: 'Paso', quiero: '¡Quiero!', noquiero: 'No quiero', ordago: '¡Órdago!', envido: `Envido ${a.n}`, subir: `${a.n} más` }[a.type]);
+  const say = (a) => ({ mus: 'Mus', corto: '¡Corto!', descarte: a.n ? `Tiro ${a.n}` : 'No tiro', paso: 'Paso', quiero: '¡Quiero!', noquiero: 'No quiero', ordago: '¡Órdago!', envido: `Envido ${a.n}`, subir: `${a.n} más` }[a.type]);
 
   function seatHtml(s, me) {
     const h = me.hands[s], log = st.log, last = log[log.length - 1];
@@ -100,7 +100,6 @@
     if (d.pares) has.push(`Pares <b>${d.pares[s] ? 'sí' : 'no'}</b>`);
     else if (st.round) has.push(`Tiró <b>${st.discards[s]}</b>`);
     if (d.juego) has.push(`Juego <b>${d.juego[s] ? 'sí' : 'no'}</b>`);
-    if (s && h) has.push(`Suma <b>${Mus.sum(h)}</b>`);
     const choosing = !s && st.lance.name === 'descarte' && Mus.turn(st) === 0;
     const cards = `<div class="cards">${h ? h.map((c, i) => (choosing ? pickCard(c, i) : card(c, !s))).join('') : '<div class="back"></div>'.repeat(4)}</div>`;
     const name = `<div class="name">${esc(nameOf(s))}${st.mano === s ? '<span class="mano">mano</span>' : ''}</div>`;
@@ -142,7 +141,7 @@
     const hint = h.length === 4 ? `<div class="hold">${p ? `Llevas ${p.kind}` : 'No llevas pares'}</div>` : '';
     if (seat) return `<div class="ask wait">Le toca a ${esc(nameOf(seat))}</div>${hint}`;
     if (st.lance.name === 'mus') return `<div class="ask">¿Quieres mus?</div><div class="row"><button class="btn main" data-act="mus">Mus</button><button class="btn" data-act="corto">Corto</button></div>${hint}`;
-    if (st.lance.name === 'descarte') return `<div class="ask">Toca las cartas que quieres tirar: de 1 a 4</div><div class="row"><button class="btn main" data-act="descarte" ${picked.length ? '' : 'disabled'}>${picked.length ? `Tirar ${picked.length} ${picked.length === 1 ? 'carta' : 'cartas'}` : 'Elige cartas'}</button></div>${hint}`;
+    if (st.lance.name === 'descarte') return `<div class="ask">¿Cuántas cartas tiras? Toca de 0 a 4</div><div class="row"><button class="btn main" data-act="descarte">${picked.length ? `Tirar ${picked.length} ${picked.length === 1 ? 'carta' : 'cartas'}` : 'No tirar ninguna'}</button></div>${hint}`;
     const legal = Object.fromEntries(Mus.legal(st).map((a) => [a.type, a])), raise = legal.envido || legal.subir, bet = st.lance.bet;
     if (raise) n = Math.max(raise.min, Math.min(raise.max, n));
     const stepper = raise ? `<div class="bet"><button class="pm" data-step="-1" aria-label="Menos" ${n <= raise.min ? 'disabled' : ''}>−</button><button class="btn" data-act="${raise.type}">${raise.type === 'envido' ? `Envido ${n}` : `${n} más`}</button><button class="pm" data-step="1" aria-label="Más" ${n >= raise.max ? 'disabled' : ''}>+</button></div>` : '';
@@ -175,7 +174,7 @@
   /* ---------- Revisión de la mano ---------- */
   let reviewer = null, asked = 0;
   const names = (hand, cards) => cards.map((i) => hand[i]).map((c) => ({ 10: 'sota', 11: 'caballo', 12: 'rey' }[c.n] || c.n)).join(', ');
-  const doing = (a, hand) => (a.type === 'descarte' ? `tirar ${names(hand, a.cards)}` : { mus: 'pedir mus', corto: 'cortar', paso: 'pasar', quiero: 'querer', noquiero: 'no querer', ordago: 'echar órdago', envido: `envidar ${a.n}`, subir: `subir ${a.n} más` }[a.type]);
+  const doing = (a, hand) => (a.type === 'descarte' ? (a.cards.length ? `tirar ${names(hand, a.cards)}` : 'no tirar ninguna') : { mus: 'pedir mus', corto: 'cortar', paso: 'pasar', quiero: 'querer', noquiero: 'no querer', ordago: 'echar órdago', envido: `envidar ${a.n}`, subir: `subir ${a.n} más` }[a.type]);
   const pct = (x) => { const v = Math.round(x * 100); return v < 1 ? 'menos de un 1%' : `un ${v}%`; };
 
   function review() {

@@ -18,6 +18,7 @@ const MusReview = (() => {
 
   // Qué guardaría un jugador si tiene que tirar k cartas.
   function keep(net, st, seat, hand, k) {
+    if (!k) return hand;
     const s = { ...st, hands: st.hands.slice(), lance: { i: -1, name: 'descarte', tag: 'descarte', queue: [seat], seats: [seat], bet: null } };
     s.hands[seat] = hand;
     const ok = new Uint8Array(OUT);

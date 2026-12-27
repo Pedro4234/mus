@@ -8,7 +8,7 @@
  *   view(estado, asiento)  → lo que ve ese jugador (sin cartas ajenas ni la semilla)
  *
  * Asientos en orden de juego: 0 = tú, 1 = rival dcha., 2 = compañero, 3 = rival izda. Parejas: 0+2 y 1+3.
- * Primero se habla de mus: si los cuatro quieren, cada uno descarta de 1 a 4 cartas y se vuelve a preguntar;
+ * Primero se habla de mus: si los cuatro quieren, cada uno descarta de 0 a 4 cartas y se vuelve a preguntar;
  * en cuanto uno corta, se juega. 8 reyes (3 = rey, 2 = as), a 40 tantos.
  */
 'use strict';
@@ -133,7 +133,7 @@ const Mus = (() => {
     st.round++;
     startTalk(st, 'mus');
   }
-  const goodDiscard = (cs) => Array.isArray(cs) && cs.length >= 1 && cs.length <= 4 && new Set(cs).size === cs.length && cs.every((i) => Number.isInteger(i) && i >= 0 && i < 4);
+  const goodDiscard = (cs) => Array.isArray(cs) && cs.length <= 4 && new Set(cs).size === cs.length && cs.every((i) => Number.isInteger(i) && i >= 0 && i < 4);
 
   function startLance(st, i) {
     if (i === LANCES.length) return finishHand(st);
@@ -261,7 +261,7 @@ const Mus = (() => {
     const v = JSON.parse(JSON.stringify(st));
     ['rng', 'stock', 'pile', 'out'].forEach((k) => delete v[k]);
     v.seat = seat;
-    if (st.phase === 'bet') v.hands = v.hands.map((h, s) => (s === seat ? h : null));
+    v.hands = v.hands.map((h, s) => (s === seat ? h : null)); // tampoco al acabar la mano: las cartas ajenas no se enseñan nunca
     return v;
   }
 
