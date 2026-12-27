@@ -58,6 +58,11 @@ const MusBrain = (() => {
       put(t === 'paso'); put(t === 'envido' || t === 'subir' || t === 'ordago'); put(t === 'quiero'); put(t === 'noquiero');
     }
     for (const key of Mus.LANCES) { const r = st.results[key]; put(r && r.how === 'querido' ? r.amount / 10 : 0); }
+    // Cómo suele jugar cada uno de los otros tres
+    for (let i = 1; i < 4; i++) {
+      const [n, bets, ords, faced, folds] = st.habits ? st.habits[(seat + i) % 4] : [0, 0, 0, 0, 0];
+      put(Math.min(n, 20) / 20); put(bets / (n + 2)); put(2 * ords / (n + 2)); put(Math.min(faced, 10) / 10); put(folds / (faced + 2));
+    }
     return { idx, val, size: at };
   }
 
@@ -117,7 +122,9 @@ const MusBrain = (() => {
   // Guardar y cargar: números redondeados para que el archivo sea pequeño.
   const toJSON = (net) => Object.fromEntries(Object.entries(net).map(([k, a]) => [k, Array.from(a, (x) => Math.round(x * 1e4) / 1e4)]));
   function fromJSON(o) {
-    const net = {};
+    const net = {}, old = (IN - 15) * HIDDEN;
+    // Los modelos de antes no tenían memoria: se completan con ceros y juegan igual que siempre.
+    if (o && Array.isArray(o.w1) && o.w1.length === old) o = { ...o, w1: o.w1.concat(new Array(15 * HIDDEN).fill(0)) };
     for (const [k, n] of [['w1', IN * HIDDEN], ['b1', HIDDEN], ['w2', HIDDEN * (OUT + 1)], ['b2', OUT + 1]]) {
       if (!o || !Array.isArray(o[k]) || o[k].length !== n || !o[k].every(Number.isFinite)) throw new Error('Modelo no compatible con esta versión');
       net[k] = Float32Array.from(o[k]);

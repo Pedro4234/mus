@@ -78,8 +78,10 @@ const Mus = (() => {
   }
 
   /* ---------- Partida ---------- */
-  function newGame({ seed = 1, target = 40, mano = 0, hands = null, mus = true } = {}) {
+  function newGame({ seed = 1, target = 40, mano = 0, hands = null, mus = true, habits = null } = {}) {
     const st = { rng: seed | 0, target, mano, mus, score: [0, 0], handNo: 1 };
+    // Lo que todos han visto hacer a cada uno: [turnos sin apuesta o con ella, envites y subidas, órdagos, veces que contesta, no quieros]
+    st.habits = habits ? habits.map((h) => h.slice()) : [0, 1, 2, 3].map(() => [0, 0, 0, 0, 0]);
     deal(st, hands);
     return st;
   }
@@ -183,6 +185,12 @@ const Mus = (() => {
     if (action.type === 'descarte') entry.n = action.cards.length; // cuántas, nunca cuáles
     st.log.push(entry);
     if (L.i < 0) { stepMus(st, action); return st; }
+    const hb = st.habits[seat];
+    hb[0]++;
+    if (action.type === 'envido' || action.type === 'subir') hb[1]++;
+    if (action.type === 'ordago') hb[2]++;
+    if (L.bet) { hb[3]++; if (action.type === 'noquiero') hb[4]++; }
+    if (hb[0] > 60) st.habits[seat] = hb.map((x) => x / 2); // pesa más lo reciente
 
     if (action.type === 'paso' || action.type === 'noquiero') {
       L.queue.shift();

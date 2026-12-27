@@ -44,18 +44,51 @@
   }
   const nameOf = (s) => (s ? seats[s] : 'Tú');
 
+  /* ---------- El Espejo: aprende de tus partidas al acabar cada una ---------- */
+  const MIRROR = 'El Espejo', RECENT = 200;
+  let learner = null;
+  function learnFromMe() {
+    const done = MusGames.all().filter((g) => g.winner), last = done[done.length - 1], old = MusModels.get(MIRROR);
+    if (learner || !last || (old && old.last === last.id)) return;
+    const stop = () => { if (learner) learner.terminate(); learner = null; };
+    learner = new Worker('mirror-worker.js');
+    learner.onerror = stop;
+    learner.onmessage = ({ data }) => {
+      stop();
+      if (!data) return; // todavía hay pocas jugadas
+      try { MusModels.save({ ...data, last: last.id }); } catch (e) { return; } // sin sitio: sigue el anterior
+      const names = seats.slice();
+      loadSeats();
+      if (game && !game.winner) sit(names); // en una partida empezada no se cambia a nadie de sitio
+    };
+    learner.postMessage(done.slice(-RECENT));
+  }
+
+  // Un archivo con tus partidas, para poder entrenar a los bots con ellas. Solo sale de aquí si tú lo mandas.
+  async function shareGames() {
+    const text = JSON.stringify({ app: 'mus', v: 1, habits: MusGames.habits(), games: MusGames.all() });
+    const file = new File([text], `mus-partidas-${new Date().toISOString().slice(0, 10)}.txt`, { type: 'text/plain' });
+    if (navigator.canShare && navigator.canShare({ files: [file] }) && matchMedia('(pointer: coarse)').matches) {
+      try { await navigator.share({ files: [file] }); return; } catch (e) { if (e.name === 'AbortError') return; }
+    }
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(file); a.download = file.name; a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+  }
+
   /* ---------- Partida ---------- */
   function start() {
     const seed = crypto.getRandomValues(new Int32Array(1))[0], mano = Math.floor(Math.random() * 4);
-    st = Mus.newGame({ seed, mano });
-    game = { id: Date.now(), date: new Date().toISOString(), v: 1, seed, mano, bots: seats, actions: [], score: [0, 0], winner: null };
+    const habits = [MusGames.habits(), [0, 0, 0, 0, 0], [0, 0, 0, 0, 0], [0, 0, 0, 0, 0]];
+    st = Mus.newGame({ seed, mano, habits });
+    game = { id: Date.now(), date: new Date().toISOString(), v: 2, seed, mano, habits, bots: seats, actions: [], score: [0, 0], winner: null };
     screen = 'table'; picked = []; n = 2;
     next();
   }
 
   // Repite las acciones guardadas para volver al punto exacto.
   function resume(g) {
-    let s = Mus.newGame({ seed: g.seed, mano: g.mano });
+    let s = Mus.newGame({ seed: g.seed, mano: g.mano, habits: g.habits });
     for (const a of g.actions) { if (s.phase === 'handEnd') s = Mus.nextHand(s); s = Mus.apply(s, a); }
     if (g.dealt && s.phase === 'handEnd') s = Mus.nextHand(s);
     st = s; game = g; sit(g.bots); screen = 'table'; picked = [];
@@ -71,6 +104,7 @@
     game.score = st.score; game.dealt = false;
     game.winner = st.phase === 'gameOver' ? (st.winner ? 'ellos' : 'nosotros') : null;
     MusGames.save(game);
+    if (game.winner) { MusGames.remember(st.habits[0]); learnFromMe(); }
     n = 2; picked = []; fresh = true;
     next(st.lance.name !== before);
   }
@@ -199,13 +233,15 @@
       box.querySelector('ul').insertAdjacentHTML('beforeend', `<li><div class="head"><span>${LANCE[r.lance]}: ${doing(r.yours, data.hand)}</span><span class="${r.mistake ? 'bad' : 'ok'}">${r.big ? 'Fallo' : r.mistake ? 'Mejorable' : 'Bien'}</span></div>
         <p>${r.mistake ? `Era mejor ${doing(r.best, data.hand)}. Te costó ${pct(r.cost)} de opciones de ganar la partida.` : ''}${odds}</p></li>`);
     };
-    reviewer.postMessage({ id, game: { seed: game.seed, mano: game.mano, actions: game.actions }, hand: st.handNo });
+    reviewer.postMessage({ id, game: { seed: game.seed, mano: game.mano, habits: game.habits, actions: game.actions }, hand: st.handNo });
   }
 
   function gamesList() {
     const done = MusGames.all().filter((g) => g.winner), won = done.filter((g) => g.winner === 'nosotros').length;
     const last = done.slice(-8).reverse().map((g) => `<li><div class="head"><span>${new Date(g.date).toLocaleDateString('es', { day: 'numeric', month: 'long' })}</span><span class="${g.winner === 'nosotros' ? 'ok' : 'bad'}">${g.score[0]} a ${g.score[1]}</span></div><p>Contra ${esc(g.bots[1])} y ${esc(g.bots[3])}</p></li>`).join('');
-    $('partidas').innerHTML = done.length ? `<div class="nums"><div><b>${done.length}</b>jugadas</div><div><b>${won}</b>ganadas</div><div><b>${Math.round(won / done.length * 100)}%</b>victorias</div></div><ul class="rev">${last}</ul>` : '<p style="margin-bottom:14px">Aquí verás tus partidas cuando termines la primera.</p>';
+    const me = MusModels.get(MIRROR);
+    const mirror = `<div class="mirror"><p>${me ? `<b>El Espejo</b> ha aprendido de ${me.decisions} jugadas tuyas. Siéntalo a la mesa en «¿Quién se sienta?».` : 'Con unas pocas jugadas más podrás jugar contra <b>El Espejo</b>, un bot que te imita.'}</p><button class="btn" data-share>Compartir mis partidas</button></div>`;
+    $('partidas').innerHTML = done.length ? `<div class="nums"><div><b>${done.length}</b>jugadas</div><div><b>${won}</b>ganadas</div><div><b>${Math.round(won / done.length * 100)}%</b>victorias</div></div>${mirror}<ul class="rev">${last}</ul>` : '<p style="margin-bottom:14px">Aquí verás tus partidas cuando termines la primera.</p>';
     $('d-partidas').showModal();
   }
 
@@ -230,7 +266,10 @@
     act(type === 'descarte' ? { type, cards: picked } : type === 'envido' || type === 'subir' ? { type, n } : { type });
   });
 
+  $('partidas').addEventListener('click', (ev) => { if (ev.target.closest('[data-share]')) shareGames(); });
+
   if ('serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('sw.js').catch(() => {});
   loadSeats();
   render();
+  learnFromMe();
 })();

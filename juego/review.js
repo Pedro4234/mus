@@ -128,7 +128,7 @@ const MusReview = (() => {
 
   // Recorre una partida guardada y devuelve tus decisiones de una mano, cada una con lo que sabías entonces.
   function decisions(game, handNo, seat = 0) {
-    let st = Mus.newGame({ seed: game.seed, mano: game.mano });
+    let st = Mus.newGame({ seed: game.seed, mano: game.mano, habits: game.habits });
     const found = [];
     let before = [], thrown = [], throws = [[], [], [], []];
     for (const action of game.actions) {

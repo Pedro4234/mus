@@ -1,5 +1,5 @@
 /* Pruebas del tablero. En un Mac, desde esta carpeta:
- * /System/Library/Frameworks/JavaScriptCore.framework/Versions/Current/Helpers/jsc rules.js bots.js brain.js train.js modelo-1.js review.js tests.js */
+ * /System/Library/Frameworks/JavaScriptCore.framework/Versions/Current/Helpers/jsc rules.js bots.js brain.js train.js modelo-1.js review.js mirror.js tests.js */
 'use strict';
 (() => {
   let n = 0;
@@ -119,6 +119,29 @@
   }
 
   // La vista no enseña cartas ajenas
+  // El espejo entiende todas tus jugadas y sale una red válida
+  if (typeof MusMirror !== 'undefined') {
+    const games = [], rnd = MusTrain.rng(4);
+    let mine = 0, zero = 0;
+    for (let k = 0; k < 12; k++) {
+      let s = Mus.newGame({ seed: 40 + k, mano: k % 4 });
+      const actions = [];
+      while (s.phase !== 'gameOver') {
+        if (s.phase === 'handEnd') { s = Mus.nextHand(s); continue; }
+        const seat = Mus.turn(s), a = MusBots.rules(Mus.view(s, seat), Mus.legal(s), rnd);
+        if (!seat) { mine++; if (a.type === 'descarte' && !a.cards.length) zero++; }
+        actions.push(a); s = Mus.apply(s, a);
+      }
+      games.push({ seed: 40 + k, mano: k % 4, actions });
+    }
+    eq(MusMirror.samples(games).length, mine - zero, 'el espejo ve todas tus jugadas');
+    const m = MusMirror.build(games, MusBrain.fromJSON(MUS_MODELO_1.net));
+    eq([m.after < m.before, m.games, MusMirror.build(games.slice(0, 0), null)], [true, 12, null], 'el espejo aprende');
+    eq(MusMirror.samples([{ seed: 1, mano: 0, actions: [{ type: 'quiero' }] }]), [], 'una partida dañada no lo rompe');
+  }
+  // Costumbres: se cuentan los envites, órdagos y no quieros de cada uno
+  g = play(game(flat), 'envido:2 ordago noquiero noquiero');
+  eq(g.habits, [[2, 1, 0, 1, 1], [1, 0, 1, 1, 0], [1, 0, 0, 1, 1], [0, 0, 0, 0, 0]], 'costumbres');
   const v = Mus.view(Mus.newGame({ seed: 5 }), 1);
   eq([v.hands.map((h) => !!h), ['rng', 'stock', 'pile', 'out'].some((k) => k in v)], [[false, true, false, false], false], 'vista sin cartas ajenas');
 

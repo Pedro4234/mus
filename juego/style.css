@@ -144,3 +144,5 @@ a.btn { display: flex; align-items: center; justify-content: center; text-decora
 .key { display: flex; gap: 16px; font-size: 14px; color: var(--soft); }
 .key i { display: inline-block; width: 14px; height: 3px; margin-right: 6px; vertical-align: middle; }
 .train a { color: var(--gold); }
+.mirror { margin: 0 0 14px; }
+.mirror .btn { width: 100%; margin-top: 10px; }

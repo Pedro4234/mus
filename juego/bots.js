@@ -63,5 +63,26 @@ const MusBots = (() => {
     return MusBrain.toMove(MusBrain.sample(out.p, rnd()), view.hands[view.seat]);
   };
 
-  return { random, rules, model, strength };
+  // ¿Es una mano para cortar? Duples, medias, 31 o 32, dos reyes, dos ases, o una pareja de figuras con un rey.
+  function playable(h) {
+    const p = Mus.pares(h), s = Mus.sum(h), n = (r) => h.filter((c) => Mus.rank(c) === r).length;
+    return !!(p && p.kind !== 'pareja') || s === 31 || s === 32 || n(12) >= 2 || n(1) >= 2 || (n(12) === 1 && (n(11) === 2 || n(10) === 2));
+  }
+
+  /* Jugadores exagerados: sirven para entrenar y para comprobar que nadie gana a los bots con un truco. */
+  const has = (legal, t) => legal.find((a) => a.type === t);
+  const talk = (view, legal, rnd) => (has(legal, 'mus') ? { type: playable(view.hands[view.seat]) ? 'corto' : 'mus' } : has(legal, 'descarte') ? rules(view, legal, rnd) : null);
+  // Echa órdago a todo; si se lo echan, lo quiere la mitad de las veces.
+  const ordaguero = (view, legal, rnd = Math.random) => talk(view, legal, rnd) || (has(legal, 'ordago') ? { type: 'ordago' } : { type: rnd() < 0.5 ? 'quiero' : 'noquiero' });
+  // Echa un órdago de cada tres veces, y el resto juega con las reglas fijas.
+  const medio = (view, legal, rnd = Math.random) => talk(view, legal, rnd) || (has(legal, 'ordago') && rnd() < 0.33 ? { type: 'ordago' } : rules(view, legal, rnd));
+  // Envida y sube siempre.
+  const apostador = (view, legal, rnd = Math.random) => {
+    const up = has(legal, 'envido') || has(legal, 'subir');
+    return talk(view, legal, rnd) || (up && !(view.lance.bet && view.lance.bet.amount > 12) ? { type: up.type, n: Math.min(up.max, rnd() < 0.5 ? 2 : 5) } : { type: has(legal, 'quiero') ? 'quiero' : 'paso' });
+  };
+  // Lo quiere todo y nunca apuesta.
+  const quieretodo = (view, legal, rnd = Math.random) => talk(view, legal, rnd) || { type: has(legal, 'quiero') ? 'quiero' : 'paso' };
+
+  return { random, rules, model, strength, playable, ordaguero, medio, apostador, quieretodo };
 })();
