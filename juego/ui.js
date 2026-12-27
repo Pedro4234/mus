@@ -28,19 +28,15 @@
   function loadSeats() {
     let saved = DEFAULT;
     try { saved = JSON.parse(localStorage.getItem('mus-mesa')) || DEFAULT; } catch (e) { /* se usa la mesa normal */ }
-    sit(saved);
-    const names = [...MusModels.list().map((m) => m.name), ...Object.keys(FIXED)];
-    document.querySelectorAll('[data-seat]').forEach((sel) => {
-      sel.innerHTML = names.map((x) => `<option>${esc(x)}</option>`).join('');
-      sel.value = seats[+sel.dataset.seat];
-      sel.onchange = () => {
-        const next = seats.slice(); next[+sel.dataset.seat] = sel.value;
-        sit(next);
-        localStorage.setItem('mus-mesa', JSON.stringify(seats));
-        if (game && !game.winner) game.bots = seats;
-        render();
-      };
-    });
+    sit(MusMesa.names().length ? saved.map((x, s) => (MusMesa.names().includes(x) ? x : DEFAULT[s])) : saved);
+  }
+  function pickSeat(s, name) {
+    const next = seats.slice(); next[s] = name;
+    sit(next);
+    localStorage.setItem('mus-mesa', JSON.stringify(seats));
+    if (game && !game.winner) game.bots = seats;
+    render();
+    return seats;
   }
   const nameOf = (s) => (s ? seats[s] : 'Tú');
 
@@ -134,6 +130,7 @@
     if (d.pares) has.push(`Pares <b>${d.pares[s] ? 'sí' : 'no'}</b>`);
     else if (st.round) has.push(`Tiró <b>${st.discards[s]}</b>`);
     if (d.juego) has.push(`Juego <b>${d.juego[s] ? 'sí' : 'no'}</b>`);
+    if (s && h) has.push(`Suma <b>${Mus.sum(h)}</b>`); // solo al acabar, cuando se enseñan las manos
     const choosing = !s && st.lance.name === 'descarte' && Mus.turn(st) === 0;
     const cards = `<div class="cards">${h ? h.map((c, i) => (choosing ? pickCard(c, i) : card(c, !s))).join('') : '<div class="back"></div>'.repeat(4)}</div>`;
     const name = `<div class="name">${esc(nameOf(s))}${st.mano === s ? '<span class="mano">mano</span>' : ''}</div>`;
@@ -146,7 +143,7 @@
     const r = st.results[key], L = st.lance, who = (t) => (t ? 'ellos' : 'nosotros');
     if (r) return { nadie: 'Nadie', solos: `Solo ${who(r.team)}`, noquiero: `+${r.amount} ${who(r.team)}`, ordago: 'Órdago', querido: `Van ${r.amount}`, paso: 'En paso' }[r.how];
     if (Mus.LANCES[L.i] !== key || !L.bet) return '';
-    return L.bet.ordago ? 'Órdago' : `Envite de ${L.bet.amount}`;
+    return L.bet.ordago ? 'Órdago' : `Van ${L.bet.amount}`;
   }
 
   function midHtml() {
@@ -165,6 +162,12 @@
     return `<div class="mid"><ol class="lances">${items.join('')}</ol></div>`;
   }
 
+  // A cuánto va la apuesta y qué se lleva quien la hizo si no se la quieren.
+  function stake(bet) {
+    const deje = Math.max(1, bet.prev), them = bet.seat % 2;
+    return `${bet.ordago ? 'Se juega <b>la partida</b>' : `Van <b>${bet.amount}</b>`} · si no ${them ? 'queréis' : 'quieren'}, ${deje} para ${them ? 'ellos' : 'vosotros'}`;
+  }
+
   function panelHtml() {
     if (st.phase !== 'bet') {
       const over = st.phase === 'gameOver';
@@ -173,16 +176,17 @@
     }
     const seat = Mus.turn(st), h = st.hands[0], p = h.length === 4 && Mus.pares(h);
     const hint = h.length === 4 ? `<div class="hold">${p ? `Llevas ${p.kind}` : 'No llevas pares'}</div>` : '';
-    if (seat) return `<div class="ask wait">Le toca a ${esc(nameOf(seat))}</div>${hint}`;
+    if (seat) return `<div class="ask wait">Le toca a ${esc(nameOf(seat))}</div>${st.lance.bet ? `<div class="stake">${stake(st.lance.bet)}</div>` : ''}${hint}`;
     if (st.lance.name === 'mus') return `<div class="ask">¿Quieres mus?</div><div class="row"><button class="btn main" data-act="mus">Mus</button><button class="btn" data-act="corto">Corto</button></div>${hint}`;
     if (st.lance.name === 'descarte') return `<div class="ask">¿Cuántas cartas tiras? Toca de 0 a 4</div><div class="row"><button class="btn main" data-act="descarte">${picked.length ? `Tirar ${picked.length} ${picked.length === 1 ? 'carta' : 'cartas'}` : 'No tirar ninguna'}</button></div>${hint}`;
     const legal = Object.fromEntries(Mus.legal(st).map((a) => [a.type, a])), raise = legal.envido || legal.subir, bet = st.lance.bet;
     if (raise) n = Math.max(raise.min, Math.min(raise.max, n));
-    const stepper = raise ? `<div class="bet"><button class="pm" data-step="-1" aria-label="Menos" ${n <= raise.min ? 'disabled' : ''}>−</button><button class="btn" data-act="${raise.type}">${raise.type === 'envido' ? `Envido ${n}` : `${n} más`}</button><button class="pm" data-step="1" aria-label="Más" ${n >= raise.max ? 'disabled' : ''}>+</button></div>` : '';
+    const stepper = raise ? `<div class="bet"><button class="pm" data-step="-1" aria-label="Menos" ${n <= raise.min ? 'disabled' : ''}>−</button><button class="btn" data-act="${raise.type}">${raise.type === 'envido' ? `Envido ${n}` : `${n} más<small>irían ${bet.amount + n}</small>`}</button><button class="pm" data-step="1" aria-label="Más" ${n >= raise.max ? 'disabled' : ''}>+</button></div>` : '';
     const ordago = legal.ordago ? '<button class="btn ordago" data-act="ordago">Órdago</button>' : '';
     const name = LANCE[st.lance.name].toLowerCase(), more = stepper || ordago ? `<div class="row">${stepper}${ordago}</div>` : '';
     if (!bet) return `<div class="ask">Te toca hablar a <b>${name}</b></div><div class="row"><button class="btn main" data-act="paso">Paso</button></div>${more}${hint}`;
-    return `<div class="ask">${esc(nameOf(bet.seat))} ${bet.ordago ? `echa <b>órdago</b> a ${name}` : `envida: van <b>${bet.amount}</b> a ${name}`}</div>
+    return `<div class="ask">${esc(nameOf(bet.seat))} ${bet.ordago ? `echa <b>órdago</b> a ${name}` : bet.prev ? `sube ${bet.amount - bet.prev} a ${name}` : `envida ${bet.amount} a ${name}`}</div>
+      <div class="stake">${stake(bet)}</div>
       <div class="row"><button class="btn main" data-act="quiero">Quiero</button><button class="btn" data-act="noquiero">No quiero</button></div>${more}${hint}`;
   }
 
@@ -248,7 +252,7 @@
   /* ---------- Toques ---------- */
   const MENU = {
     nueva: start, continuar: () => resume(open()), revisar: review, partidas: gamesList,
-    mesa: () => { document.querySelectorAll('[data-seat]').forEach((x) => { x.value = seats[+x.dataset.seat]; }); $('d-mesa').showModal(); },
+    mesa: () => { MusMesa.draw($('mesa'), seats, pickSeat); $('d-mesa').showModal(); },
     portada: () => { clearTimeout(timer); screen = 'home'; loadSeats(); render(); },
     siguiente: () => { st = Mus.nextHand(st); game.dealt = true; MusGames.save(game); next(); },
   };

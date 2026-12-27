@@ -269,7 +269,7 @@ const Mus = (() => {
     const v = JSON.parse(JSON.stringify(st));
     ['rng', 'stock', 'pile', 'out'].forEach((k) => delete v[k]);
     v.seat = seat;
-    v.hands = v.hands.map((h, s) => (s === seat ? h : null)); // tampoco al acabar la mano: las cartas ajenas no se enseñan nunca
+    if (st.phase === 'bet') v.hands = v.hands.map((h, s) => (s === seat ? h : null)); // al acabar la mano se enseñan todas
     return v;
   }
 

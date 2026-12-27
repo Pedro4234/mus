@@ -105,7 +105,8 @@
   const none = D(D(D(D(g), 0), 1), 2);
   eq([none.hands[1], none.discards, none.round], [g.hands[1], [1, 0, 1, 1], 1], 'se puede no tirar ninguna');
   const over = Mus.apply(Mus.apply(Mus.newGame({ hands: ['12 12 4 5', '4 5 6 7', '7 7 7 1', '4 5 6 7'].map(H), mus: false }), { type: 'ordago' }), { type: 'quiero' });
-  eq(Mus.view(over, 0).hands.map((h) => !!h), [true, false, false, false], 'al acabar tampoco se ven las cartas ajenas');
+  eq(Mus.view(over, 0).hands.map((h) => !!h), [true, true, true, true], 'al acabar se enseñan todas las manos');
+  eq([0, 1, 2, 3].map((s) => Mus.view(g, s).hands.map((h) => !!h).indexOf(true)), [0, 1, 2, 3], 'durante la mano cada uno ve solo la suya');
   const kept = g.hands[1].slice(1), thrown = g.hands[1][0];
   g = D(D(D(D(g, 0), 0, 1), 0, 1, 2), 0, 1, 2, 3);
   eq([g.lance.name, g.round, g.discards, g.stock.length, g.pile.length], ['mus', 1, [4, 1, 2, 3], 14, 10], 'tras descartar se vuelve a hablar');
